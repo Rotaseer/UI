@@ -34,6 +34,8 @@ jobs:
           npm test
           VITE_DEMO_MODE=true DEMO_SITE_URL=https://riseagain-digital.github.io/rotaseer-demo/ \
             npm run build:pages -- --base=/rotaseer-demo/
+      - name: Add the presentation
+        run: mkdir -p dist/presentation && cp presentation/index.html dist/presentation/
       - name: Push the build to rotaseer-demo
         uses: peaceiris/actions-gh-pages@v4
         with:

@@ -44,6 +44,10 @@ CI (`.github/workflows/ci.yml`) runs both on every push to `main` and every pull
 
 The Pages workflow (`.github/workflows/pages.yml`) builds the demo on every push to `main` and pushes it to the public [rotaseer-demo](https://github.com/RiseAgain-Digital/rotaseer-demo) repo. It authenticates with the `DEMO_DEPLOY_KEY` secret, the private half of a write deploy key on `rotaseer-demo`.
 
+## Presentation
+
+`presentation/index.html` is a slide deck about Rotaseer. The Pages workflow publishes it with the demo, at https://riseagain-digital.github.io/rotaseer-demo/presentation/. Open the file in a browser to see it locally.
+
 ## Notes
 
 - The server sends `font-src 'self'`, so fonts are bundled with `@fontsource`, never loaded from a CDN.
