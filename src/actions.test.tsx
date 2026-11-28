@@ -157,6 +157,22 @@ describe("dashboard actions", () => {
     expect(container.textContent).toContain("valid name");
     expect(posts).toHaveLength(0);
     expect(templateFor("SecretSource", "billing", "aws")).toContain("namespace: billing");
+    const select = container.querySelector("select")!;
+    const input = container.querySelector(".editor input") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "checkout");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "aws");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(container.querySelector("textarea")!.value).toBe(templateFor("SecretSource", "checkout", "aws"));
+    await act(async () => button("Check change")!.click());
+    expect(posts[0]).toMatchObject({ namespace: "checkout", name: "aws", manifest: templateFor("SecretSource", "checkout", "aws") });
+    await act(async () => button("Cancel")!.click());
+    await act(async () => button("New SecretSource")!.click());
+    expect((container.querySelector(".editor input") as HTMLInputElement).value).toBe("");
   });
 
   it("puts the right button on each plan step", () => {

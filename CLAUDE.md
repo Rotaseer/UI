@@ -27,7 +27,7 @@ npm run build                       # tsc --noEmit and vite build
 1. `GET /api/v1/me` says whether actions are on and who is signed in. With actions off, no action button renders.
 2. Every button sends a dry run first (`dryRun: true`) and shows the change, the outcome and "Runs as <user>". Confirm only shows when the outcome is `allowed`.
 3. The editor loads the object with `GET /api/v1/manifest`, sends the edited YAML as `apply`, shows the diff, and on confirm sends back the `resourceVersion` from the dry run.
-4. A conflict with another field manager offers "Take over these fields", which is a new dry run with `takeOver: true`. An object managed by Argo CD, Flux or Helm never gets Confirm.
+4. A conflict with another field manager offers "Take over these fields", which is a new dry run with `takeOver: true`. An object managed by Argo CD, Flux or Helm never gets Confirm in the UI. The server refuses take over on such objects; a plain apply is still up to RBAC, so this is a guard against mistakes, not a security boundary.
 5. Every change sends the `X-Rotaseer-Csrf` header from `/api/v1/me`.
 
 Never add a way to type or send a secret value. `rotaseer put` in the CLI does that.

@@ -200,10 +200,20 @@ export function EditButton({ kind, namespace, name, namespaces }: { kind: "Synce
   if (!me.signedIn) return <a className="button small" href="/auth/login">Sign in to {creating ? "create" : "edit"}</a>;
   const csrf = me.csrf ?? "";
 
+  // A new object starts from the template. It follows the namespace and name
+  // fields until the person edits the text.
+  const retarget = (ns: string, objectName: string) => {
+    if (text === templateFor(kind, targetNs, targetName)) setText(templateFor(kind, ns, objectName));
+    setTargetNs(ns);
+    setTargetName(objectName);
+  };
   const open = async () => {
     setTakeOver(false);
     if (creating) {
-      setText(templateFor(kind, targetNs, targetName));
+      const ns = namespace ?? namespaces?.[0] ?? "";
+      setTargetNs(ns);
+      setTargetName("");
+      setText(templateFor(kind, ns, ""));
       setPhase({ step: "editing" });
       return;
     }
@@ -247,11 +257,11 @@ export function EditButton({ kind, namespace, name, namespaces }: { kind: "Synce
       {creating && (
         <div className="editor-target">
           <label>Namespace{" "}
-            <select value={targetNs} onChange={(e) => setTargetNs(e.target.value)} disabled={phase.step !== "editing"}>
+            <select value={targetNs} onChange={(e) => retarget(e.target.value, targetName)} disabled={phase.step !== "editing"}>
               {(namespaces ?? []).map((ns) => <option key={ns} value={ns}>{ns}</option>)}
             </select>
           </label>
-          <label>Name <input value={targetName} onChange={(e) => setTargetName(e.target.value.trim())} disabled={phase.step !== "editing"} /></label>
+          <label>Name <input value={targetName} onChange={(e) => retarget(targetNs, e.target.value.trim())} disabled={phase.step !== "editing"} /></label>
         </div>
       )}
       <textarea className="editor-text" aria-label="Manifest" spellCheck={false} value={text} rows={Math.min(30, text.split("\n").length + 2)}
@@ -272,7 +282,7 @@ export function EditButton({ kind, namespace, name, namespaces }: { kind: "Synce
         {phase.step === "confirm" && phase.result.outcome === "allowed" && !phase.result.managed && (
           <button type="button" className="button small primary" onClick={() => apply(phase.result.resourceVersion ?? "")}>Confirm</button>
         )}
-        {phase.step === "confirm" && phase.result.outcome === "conflict" && !phase.result.managed && !takeOver && /conflict with/.test(phase.result.diff ?? "") && (
+        {phase.step === "confirm" && phase.result.outcome === "conflict" && !phase.result.managed && /conflict with/.test(phase.result.diff ?? "") && (
           <button type="button" className="button small" onClick={() => check(true)}>Take over these fields</button>
         )}
         {phase.step === "confirm" && <button type="button" className="button small" onClick={() => { setTakeOver(false); setPhase({ step: "editing" }); }}>Back to edit</button>}
