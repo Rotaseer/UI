@@ -22,4 +22,5 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm test
+          VITE_DEMO_MODE=true npm test
           npm run build
