@@ -109,7 +109,8 @@ describe("live app", () => {
     const fetch = mockAPI();
     const page = await open("#/cli");
     expect(page.querySelector("h1")!.textContent).toBe("CLI");
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(["/api/v1/settings"]);
+    // Only the session check and the settings, no inventory.
+    expect(fetch.mock.calls.map(([url]) => String(url)).sort()).toEqual(["/api/v1/me", "/api/v1/settings"]);
   });
 
   it("never renders a demo value outside the CLI sample", async () => {

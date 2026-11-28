@@ -523,3 +523,12 @@ code.version { font-size: var(--t-sm); }
   .origin-tag { margin-left: 0; margin-top: 4px; }
   .grid-table .origin-tag { display: table; }
 }
+
+.session-chip { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; }
+.session-user { font-size: var(--t-xs); color: var(--graphite); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action { margin: 8px 0 16px; }
+.action-confirm { max-width: 560px; padding: 12px 14px; background: var(--paper); border: 1px solid var(--rule); border-left: 3px solid var(--ochre); border-radius: 6px; }
+.action-confirm p { margin: 0 0 6px; }
+.action-buttons { display: flex; gap: 8px; margin-top: 8px; }
+.action-ok { color: var(--verdigris); }
+.action-no { color: var(--carmine); }

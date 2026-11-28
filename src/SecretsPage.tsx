@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { ActionButton, RESTARTABLE } from "./actions";
 import { formatTime, onRotation, readsAs, refName, verdictLabel, verdictTone } from "./format";
 import { Id } from "./Id";
 import { consumersOf, filterSecrets, findSource, readyBucket, secretFacets, shortVersion, sortSecrets, sourceRefOf, sourceTitle } from "./inventory";
@@ -129,6 +130,7 @@ export function SecretDetail({ secret, sources, credentials, found, now }: Detai
       <PageHead crumb={<a href="#/secrets">Secrets</a>} title={<code>{secret.namespace}/{secret.name}</code>}>
         Writes Secret <code>{secret.target}</code> in <code>{secret.namespace}</code> from {plural(secret.remoteKeys.length, "remote key")}, every <code>{secret.refreshInterval || "1h"}</code>.
       </PageHead>
+      <ActionButton label="Sync now" request={{ action: "sync", kind: "SyncedSecret", namespace: secret.namespace, name: secret.name }} />
 
       <dl className="facts">
         <div><dt>Status</dt><dd><ReadyTag ready={secret.ready} reason={secret.reason} /></dd></div>
@@ -186,6 +188,9 @@ export function SecretDetail({ secret, sources, credentials, found, now }: Detai
                   <div className="who"><Id strong text={refName(consumer.workload)} /><span className="sub">{consumer.workload.kind}</span></div>
                   <div className="how"><p>{readsAs(consumer)}.</p>{consumer.oldestReadyPodStart && <p className="sub">Oldest ready pod started {formatTime(consumer.oldestReadyPodStart, now)}.</p>}</div>
                   <div className={`effect effect-${effect.tone}`}><p>{effect.text}</p></div>
+                  {RESTARTABLE.includes(consumer.workload.kind) && (
+                    <ActionButton label="Restart" request={{ action: "restart", kind: consumer.workload.kind, namespace: consumer.workload.namespace ?? secret.namespace, name: consumer.workload.name }} />
+                  )}
                 </li>
               );
             })}
