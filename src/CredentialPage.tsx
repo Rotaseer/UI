@@ -8,8 +8,9 @@ import { ResourceMap } from "./ResourceMap";
 import { buildResourceMap, consumerAnchor } from "./mapData";
 import { convertCommands, shortVersion } from "./inventory";
 import { secretHref, sourceHref } from "./route";
-import type { Binding, Credential, Rotation, Settings } from "./types";
+import type { Binding, Credential, ObjectRef, Rotation, Settings } from "./types";
 import { Command, CopyButton, ProviderBadge } from "./ui";
+import { ActionButton, EditButton, RESTARTABLE } from "./actions";
 
 interface Props {
   credential: Credential;
@@ -94,6 +95,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
             <p>{step.reason}</p>
             {step.automatic && <p className="auto-note">Run the command only if verification shows it did not restart.</p>}
             {step.command ? <Command text={step.command} /> : <p className="sub">No exact command for this step. Use your provider tools.</p>}
+            {!demo && <StepAction kind={step.kind} target={step.target} />}
           </div>
         </li>
       ))}
@@ -280,4 +282,24 @@ export function heldVersion(binding: Binding, rotation: Rotation | null): { vers
   const proof = rotation?.bindings.find((item) => refName(item.externalSecret) === refName(binding.externalSecret));
   if (proof?.version) return { version: proof.version, at: proof.status === "updated" ? proof.updatedAt : binding.syncedAt };
   return { version: binding.syncedVersion, at: binding.syncedAt };
+}
+
+/**
+ * The dashboard button for a plan step, when it can run the step itself.
+ * Writing the new value stays in the CLI, so no secret value ever passes
+ * through the server.
+ */
+export function StepAction({ kind, target }: { kind: string; target: ObjectRef }) {
+  const namespace = target.namespace ?? "";
+  if (!namespace) return null;
+  if (kind === "force_sync" && (target.kind === "SyncedSecret" || target.kind === "ExternalSecret")) {
+    return <ActionButton label="Sync now" request={{ action: "sync", kind: target.kind, namespace, name: target.name }} />;
+  }
+  if (kind === "restart" && RESTARTABLE.includes(target.kind)) {
+    return <ActionButton label="Restart" request={{ action: "restart", kind: target.kind, namespace, name: target.name }} />;
+  }
+  if (kind === "fix" && (target.kind === "SyncedSecret" || target.kind === "SecretSource")) {
+    return <EditButton kind={target.kind} namespace={namespace} name={target.name} />;
+  }
+  return null;
 }

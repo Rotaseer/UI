@@ -532,3 +532,10 @@ code.version { font-size: var(--t-sm); }
 .action-buttons { display: flex; gap: 8px; margin-top: 8px; }
 .action-ok { color: var(--verdigris); }
 .action-no { color: var(--carmine); }
+.action-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.editor { display: grid; gap: 8px; margin: 8px 0 16px; max-width: 100%; }
+.editor-target { display: flex; flex-wrap: wrap; gap: 12px; }
+.editor-text { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 13px; padding: 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); color: inherit; }
+.diff { overflow-x: auto; max-height: 360px; font-size: 12px; padding: 8px; border: 1px solid var(--rule); border-radius: 6px; }
+.diff-add { color: var(--verdigris); }
+.diff-del { color: var(--carmine); }

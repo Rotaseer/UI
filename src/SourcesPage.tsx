@@ -1,3 +1,4 @@
+import { EditButton } from "./actions";
 import { formatTime, verdictLabel, verdictTone } from "./format";
 import { Id } from "./Id";
 import { authLabel, locationLabel, providerName, readyBucket, scopeLabel, secretsOfSource, sortSources, sourceTitle } from "./inventory";
@@ -5,7 +6,7 @@ import { credentialHref, secretHref, secretsHref, sourceHref, sourceId } from ".
 import type { CredentialSummary, ObjectRef, SecretSummary, SourceSummary } from "./types";
 import { Command, PageHead, ProviderBadge, ReadyTag, plural } from "./ui";
 
-export function SourcesPage({ sources }: { sources: SourceSummary[] }) {
+export function SourcesPage({ sources, namespaces }: { sources: SourceSummary[]; namespaces?: string[] }) {
   const sorted = sortSources(sources);
   const ready = sources.filter((source) => source.ready === "True").length;
   return (
@@ -13,6 +14,7 @@ export function SourcesPage({ sources }: { sources: SourceSummary[] }) {
       <PageHead title="Sources">
         Each SecretSource or ClusterSecretSource tells the controller where to read secrets and how to log in. {ready} of {sources.length} are ready.
       </PageHead>
+      <EditButton kind="SecretSource" namespaces={namespaces} />
       {sorted.length === 0 ? <p className="empty">No sources found in the watched namespaces. Create a SecretSource or ClusterSecretSource to start syncing.</p> : (
         <div className="table-wrap">
           <table className="grid-table sources-table">
@@ -68,6 +70,7 @@ export function SourceDetail({ source, secrets, credentials, now }: DetailProps)
       <PageHead crumb={<a href="#/sources">Sources</a>} title={<code>{sourceTitle(source)}</code>}>
         {source.kind} for {providerName(source.provider)}. {source.namespace ? `Only SyncedSecrets in ${source.namespace} can use it.` : "SyncedSecrets in any watched namespace can use it."}
       </PageHead>
+      {source.kind === "SecretSource" && source.namespace && <EditButton kind="SecretSource" namespace={source.namespace} name={source.name} />}
 
       <dl className="facts">
         <div><dt>Provider</dt><dd><ProviderBadge provider={source.provider} full /></dd></div>

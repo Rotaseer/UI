@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ActionButton, RESTARTABLE } from "./actions";
+import { ActionButton, EditButton, RESTARTABLE } from "./actions";
 import { formatTime, onRotation, readsAs, refName, verdictLabel, verdictTone } from "./format";
 import { Id } from "./Id";
 import { consumersOf, filterSecrets, findSource, readyBucket, secretFacets, shortVersion, sortSecrets, sourceRefOf, sourceTitle } from "./inventory";
@@ -11,13 +11,14 @@ interface ListProps {
   secrets: SecretSummary[];
   filters: SecretFilters;
   now: Date;
+  namespaces?: string[];
 }
 
 function setFilters(filters: SecretFilters) {
   window.location.replace(secretsHref(filters));
 }
 
-export function SecretsPage({ secrets, filters, now }: ListProps) {
+export function SecretsPage({ secrets, filters, now, namespaces }: ListProps) {
   const facets = useMemo(() => secretFacets(secrets), [secrets]);
   const shown = useMemo(() => sortSecrets(filterSecrets(secrets, filters)), [secrets, filters]);
   const change = (patch: Partial<SecretFilters>) => setFilters({ ...filters, ...patch });
@@ -28,6 +29,7 @@ export function SecretsPage({ secrets, filters, now }: ListProps) {
       <PageHead title="Secrets">
         Every SyncedSecret in the watched namespaces, with the source it reads, the Kubernetes Secret it writes and the provider versions it holds.
       </PageHead>
+      <EditButton kind="SyncedSecret" namespaces={namespaces} />
 
       <div className="filter-bar" role="search">
         <label className="search">
@@ -130,7 +132,10 @@ export function SecretDetail({ secret, sources, credentials, found, now }: Detai
       <PageHead crumb={<a href="#/secrets">Secrets</a>} title={<code>{secret.namespace}/{secret.name}</code>}>
         Writes Secret <code>{secret.target}</code> in <code>{secret.namespace}</code> from {plural(secret.remoteKeys.length, "remote key")}, every <code>{secret.refreshInterval || "1h"}</code>.
       </PageHead>
-      <ActionButton label="Sync now" request={{ action: "sync", kind: "SyncedSecret", namespace: secret.namespace, name: secret.name }} />
+      <div className="action-row">
+        <ActionButton label="Sync now" request={{ action: "sync", kind: "SyncedSecret", namespace: secret.namespace, name: secret.name }} />
+        <EditButton kind="SyncedSecret" namespace={secret.namespace} name={secret.name} />
+      </div>
 
       <dl className="facts">
         <div><dt>Status</dt><dd><ReadyTag ready={secret.ready} reason={secret.reason} /></dd></div>

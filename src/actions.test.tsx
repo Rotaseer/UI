@@ -1,7 +1,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ActionButton, SessionContext, SessionChip, type Me } from "./actions";
+import { ActionButton, EditButton, SessionContext, SessionChip, templateFor, type Me } from "./actions";
+import { StepAction } from "./CredentialPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,5 +81,91 @@ describe("dashboard actions", () => {
     await act(async () => button("Cancel")!.click());
     expect(calls).toHaveLength(1);
     expect(button("Restart")).toBeDefined();
+  });
+
+  function renderNode(node: React.ReactNode) {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root.render(<SessionContext.Provider value={signedIn}>{node}</SessionContext.Provider>));
+  }
+
+  function stubEdit(results: Array<Record<string, unknown>>) {
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/v1/manifest")) {
+        return new Response(JSON.stringify({ outcome: "allowed", manifest: "kind: SyncedSecret\n", resourceVersion: "7" }));
+      }
+      posts.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify(results[posts.length - 1]));
+    }));
+    return posts;
+  }
+
+  it("edits with a diff and applies the checked version", async () => {
+    const posts = stubEdit([
+      { outcome: "allowed", dryRun: true, change: "Edit SyncedSecret billing/orders-db", diff: "- a\n+ b\n", resourceVersion: "7" },
+      { outcome: "applied", dryRun: false, change: "Edit SyncedSecret billing/orders-db" },
+    ]);
+    renderNode(<EditButton kind="SyncedSecret" namespace="billing" name="orders-db" />);
+    await act(async () => button("Edit SyncedSecret")!.click());
+    expect(container.querySelector("textarea")!.value).toBe("kind: SyncedSecret\n");
+    await act(async () => button("Check change")!.click());
+    expect(posts[0]).toMatchObject({ action: "apply", dryRun: true, name: "orders-db" });
+    expect(container.querySelector(".diff-add")!.textContent).toContain("+ b");
+    await act(async () => button("Confirm")!.click());
+    expect(posts[1]).toMatchObject({ dryRun: false, resourceVersion: "7" });
+    expect(container.textContent).toContain("Done.");
+  });
+
+  it("offers no confirm for an object a GitOps tool manages", async () => {
+    stubEdit([{ outcome: "allowed", dryRun: true, change: "Edit", diff: "+ b\n", resourceVersion: "7", managed: "Argo CD" }]);
+    renderNode(<EditButton kind="SyncedSecret" namespace="billing" name="orders-db" />);
+    await act(async () => button("Edit SyncedSecret")!.click());
+    await act(async () => button("Check change")!.click());
+    expect(container.textContent).toContain("Argo CD manages this object");
+    expect(button("Confirm")).toBeUndefined();
+  });
+
+  it("takes over fields only after a second check", async () => {
+    const posts = stubEdit([
+      { outcome: "conflict", dryRun: true, change: "Edit", diff: "Apply failed with 1 conflict: conflict with \"kubectl-client-side-apply\": .spec.refreshInterval" },
+      { outcome: "allowed", dryRun: true, change: "Edit, taking over", diff: "- a\n+ b\n", resourceVersion: "7" },
+      { outcome: "applied", dryRun: false, change: "Edit" },
+      { outcome: "allowed", dryRun: true, change: "Edit", resourceVersion: "8" },
+    ]);
+    renderNode(<EditButton kind="SyncedSecret" namespace="billing" name="orders-db" />);
+    await act(async () => button("Edit SyncedSecret")!.click());
+    await act(async () => button("Check change")!.click());
+    expect(button("Confirm")).toBeUndefined();
+    await act(async () => button("Take over these fields")!.click());
+    expect(posts[1]).toMatchObject({ dryRun: true, takeOver: true });
+    await act(async () => button("Confirm")!.click());
+    expect(posts[2]).toMatchObject({ dryRun: false, takeOver: true, resourceVersion: "7" });
+    expect(posts[0].takeOver).toBeUndefined();
+    await act(async () => button("Close")!.click());
+    await act(async () => button("Edit SyncedSecret")!.click());
+    await act(async () => button("Check change")!.click());
+    expect(posts[3].takeOver).toBeUndefined();
+  });
+
+  it("creates from a template in a chosen namespace", async () => {
+    const posts = stubEdit([{ outcome: "allowed", dryRun: true, change: "Create", resourceVersion: "new" }]);
+    renderNode(<EditButton kind="SecretSource" namespaces={["billing", "checkout"]} />);
+    await act(async () => button("New SecretSource")!.click());
+    await act(async () => button("Check change")!.click());
+    expect(container.textContent).toContain("valid name");
+    expect(posts).toHaveLength(0);
+    expect(templateFor("SecretSource", "billing", "aws")).toContain("namespace: billing");
+  });
+
+  it("puts the right button on each plan step", () => {
+    renderNode(<>
+      <StepAction kind="force_sync" target={{ kind: "ExternalSecret", namespace: "billing", name: "legacy" }} />
+      <StepAction kind="restart" target={{ kind: "Deployment", namespace: "billing", name: "api" }} />
+      <StepAction kind="rotate_remote" target={{ kind: "Credential", name: "orders/db" }} />
+      <StepAction kind="force_sync" target={{ kind: "ClusterExternalSecret", name: "all" }} />
+    </>);
+    expect([...container.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Sync now", "Restart"]);
   });
 });

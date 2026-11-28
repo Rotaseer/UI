@@ -122,7 +122,7 @@ export default function App() {
       content = data ? <OverviewPage {...data} settings={currentSettings} now={now} /> : waiting;
       break;
     case "sources":
-      content = data ? <SourcesPage sources={data.sources} /> : waiting;
+      content = data ? <SourcesPage sources={data.sources} namespaces={currentSettings?.namespaces} /> : waiting;
       break;
     case "source": {
       const source = data && findSource(data.sources, route);
@@ -132,7 +132,7 @@ export default function App() {
       break;
     }
     case "secrets":
-      content = data ? <SecretsPage secrets={data.secrets} filters={route.filters} now={now} /> : waiting;
+      content = data ? <SecretsPage secrets={data.secrets} filters={route.filters} now={now} namespaces={currentSettings?.namespaces} /> : waiting;
       break;
     case "secret": {
       let shown: SecretDetailData | undefined;
