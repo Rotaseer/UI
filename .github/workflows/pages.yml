@@ -1,0 +1,45 @@
+name: Publish the demo
+
+# This repo is private and the org is on GitHub Free, so Pages cannot be
+# enabled here. The demo build is pushed to the public rotaseer-demo repo,
+# which serves it from its main branch.
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: demo
+      url: https://riseagain-digital.github.io/rotaseer-demo/
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Test and build the demo
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          VITE_DEMO_MODE=true DEMO_SITE_URL=https://riseagain-digital.github.io/rotaseer-demo/ \
+            npm run build:pages -- --base=/rotaseer-demo/
+      - name: Push the build to rotaseer-demo
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          deploy_key: ${{ secrets.DEMO_DEPLOY_KEY }}
+          external_repository: RiseAgain-Digital/rotaseer-demo
+          publish_branch: main
+          publish_dir: dist
+          force_orphan: true
+          commit_message: "Publish demo from Rotaseer/UI"
