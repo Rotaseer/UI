@@ -1,7 +1,7 @@
 import { Terminal, type TermLine } from "./ui";
 import type { CliSample } from "./types";
 
-export const CLI_DOCS_URL = "https://github.com/RiseAgain-Digital/Rotaseer/blob/main/docs/cli.md";
+export const CLI_DOCS_URL = "https://github.com/Rotaseer/CLI/blob/main/docs/cli.md";
 
 // Splits a text block into terminal lines, dropping the trailing empty line.
 export function outputLines(text: string, kind: TermLine["kind"] = "output"): TermLine[] {

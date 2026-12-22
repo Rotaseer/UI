@@ -47,7 +47,7 @@ export function CredentialList({ items }: { items: CredentialSummary[] }) {
         </fieldset>
         <label className="search">
           <span className="sr-only">Search credentials</span>
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search key, source or namespace" />
+          <input type="search" name="query" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search key, source or namespace" />
         </label>
       </div>
 

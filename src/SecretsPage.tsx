@@ -34,25 +34,25 @@ export function SecretsPage({ secrets, filters, now, namespaces }: ListProps) {
       <div className="filter-bar" role="search">
         <label className="search">
           <span className="field-label">Search</span>
-          <input type="search" value={filters.query} onChange={(event) => change({ query: event.target.value })} placeholder="Name, namespace or remote key" />
+          <input type="search" name="query" value={filters.query} onChange={(event) => change({ query: event.target.value })} placeholder="Name, namespace or remote key" />
         </label>
         <label className="select">
           <span className="field-label">Source</span>
-          <select value={filters.source} onChange={(event) => change({ source: event.target.value })}>
+          <select name="source" value={filters.source} onChange={(event) => change({ source: event.target.value })}>
             <option value="">All sources</option>
             {facets.sources.map((source) => <option key={source.id} value={source.id}>{source.label}</option>)}
           </select>
         </label>
         <label className="select">
           <span className="field-label">Namespace</span>
-          <select value={filters.namespace} onChange={(event) => change({ namespace: event.target.value })}>
+          <select name="namespace" value={filters.namespace} onChange={(event) => change({ namespace: event.target.value })}>
             <option value="">All namespaces</option>
             {facets.namespaces.map((namespace) => <option key={namespace} value={namespace}>{namespace}</option>)}
           </select>
         </label>
         <label className="select">
           <span className="field-label">Status</span>
-          <select value={filters.ready} onChange={(event) => change({ ready: event.target.value })}>
+          <select name="ready" value={filters.ready} onChange={(event) => change({ ready: event.target.value })}>
             <option value="">Any status</option>
             <option value="ready">In sync</option>
             <option value="failing">Failing</option>
@@ -61,7 +61,7 @@ export function SecretsPage({ secrets, filters, now, namespaces }: ListProps) {
         </label>
         <label className="select">
           <span className="field-label">Rollout</span>
-          <select value={filters.rollout} onChange={(event) => change({ rollout: event.target.value })}>
+          <select name="rollout" value={filters.rollout} onChange={(event) => change({ rollout: event.target.value })}>
             <option value="">Auto or Manual</option>
             <option value="Auto">Auto</option>
             <option value="Manual">Manual</option>

@@ -257,11 +257,11 @@ export function EditButton({ kind, namespace, name, namespaces }: { kind: "Synce
       {creating && (
         <div className="editor-target">
           <label>Namespace{" "}
-            <select value={targetNs} onChange={(e) => retarget(e.target.value, targetName)} disabled={phase.step !== "editing"}>
+            <select name="namespace" value={targetNs} onChange={(e) => retarget(e.target.value, targetName)} disabled={phase.step !== "editing"}>
               {(namespaces ?? []).map((ns) => <option key={ns} value={ns}>{ns}</option>)}
             </select>
           </label>
-          <label>Name <input value={targetName} onChange={(e) => retarget(targetNs, e.target.value.trim())} disabled={phase.step !== "editing"} /></label>
+          <label>Name <input name="name" value={targetName} onChange={(e) => retarget(targetNs, e.target.value.trim())} disabled={phase.step !== "editing"} /></label>
         </div>
       )}
       <textarea className="editor-text" aria-label="Manifest" spellCheck={false} value={text} rows={Math.min(30, text.split("\n").length + 2)}

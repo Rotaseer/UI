@@ -83,7 +83,7 @@ export function SourceDetail({ source, secrets, credentials, now }: DetailProps)
 
       {source.ready !== "True" && (
         <div className="callout callout-failed">
-          <p><strong>{source.ready === "False" ? "The controller cannot read from this source." : "The controller has not checked this source yet."}</strong> {using.length > 0 && `${plural(using.length, "SyncedSecret")} keep their last value until it is ready.`}</p>
+          <p><strong>{source.ready === "False" ? "The controller cannot read from this source." : "The controller has not checked this source yet."}</strong> {using.length > 0 && `${plural(using.length, "SyncedSecret")} ${using.length === 1 ? "keeps its" : "keep their"} last value until it is ready.`}</p>
           <p className="sub">The server does not read the auth Secret or condition messages. Describe the source to see the message from the controller.</p>
           <Command text={describeCommand(source)} />
         </div>

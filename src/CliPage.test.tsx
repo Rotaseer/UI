@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import { CLI_DOCS_URL, CliPage, outputLines, wrapCommand } from "./CliPage";
+import { CliPage, outputLines, wrapCommand } from "./CliPage";
 import rawFixture from "./demo/fixture.json";
 import type { Fixture } from "./types";
 
@@ -32,7 +32,7 @@ describe("cli page", () => {
     expect(text).toContain(cli.recipient);
     expect(text).toContain(cli.decryptCommand);
     expect(text).toContain("kind: SyncedSecret");
-    expect(container.querySelector<HTMLAnchorElement>(".doc-link a")!.href).toBe(CLI_DOCS_URL);
+    expect(container.querySelector<HTMLAnchorElement>(".doc-link a")!.href).toBe("https://github.com/Rotaseer/CLI/blob/main/docs/cli.md");
     expect(cli.decrypted).toBe(cli.plain);
     act(() => root.unmount());
     container.remove();
