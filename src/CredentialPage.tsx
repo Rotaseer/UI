@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import {
-  GRADES, formatDay, formatTime, onRotation, readableTimes, readsAs, refName, rotationState,
+  GRADES, formatDay, formatTime, onRotation, readableTimes, readsAs, refName, rotationLabel,
   statusLabel, stepLabel, verdictAnswer, verdictLabel, verdictTone,
 } from "./format";
 import { Id } from "./Id";
@@ -10,7 +10,7 @@ import { convertCommands, shortVersion } from "./inventory";
 import { secretHref, sourceHref } from "./route";
 import type { Binding, Credential, ObjectRef, Rotation, Settings } from "./types";
 import { Command, CopyButton, ProviderBadge } from "./ui";
-import { ActionButton, EditButton, RESTARTABLE } from "./actions";
+import { ActionButton, EditButton, RESTARTABLE, SessionContext } from "./actions";
 
 interface Props {
   credential: Credential;
@@ -62,6 +62,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
   const consumers = credential.bindings.flatMap((binding) => binding.consumers.map((consumer) => ({ consumer, binding })));
   const namespaces = new Set(credential.bindings.map((binding) => binding.externalSecret.namespace));
   const imported = credential.origin === "eso";
+  const me = useContext(SessionContext);
   const kinds = [...new Set(credential.bindings.map((binding) => binding.externalSecret.kind || "ExternalSecret"))];
   const syncedBy = kinds.map((kind) => {
     const count = credential.bindings.filter((binding) => (binding.externalSecret.kind || "ExternalSecret") === kind).length;
@@ -108,25 +109,32 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
     <article className="credential">
       <header className="answer" id="answer">
         <p className="crumb"><a href="#/credentials">Credentials</a>{imported && <span className="origin-tag">Imported from ESO</span>}</p>
-        <h1 tabIndex={-1}>Can I rotate <code>{credential.displayName}</code> now?</h1>
-        <p className={`verdict-line tone-${tone}`}>
-          <span className="verdict-tag">{verdictLabel(plan.verdict)}</span>
-          <span>{verdictAnswer(plan)}</span>
-        </p>
+        <div className="title-row">
+          <h1 tabIndex={-1}><code>{credential.displayName}</code></h1>
+          {!demo && <CredentialToolbar credential={credential} />}
+        </div>
+        {rotation ? (
+          <p className={`verdict-line tone-${rotationHeaderTone(rotation.state)}`}>
+            <span className="verdict-tag">{rotationLabel(rotation.state)}</span>
+            <span>
+              {adopted} of {rotation.consumers.length} {rotation.consumers.length === 1 ? "consumer runs" : "consumers run"} {rotation.newVersion ? <code>{shortVersion(rotation.newVersion)}</code> : "the new value"}. Started at {formatTime(rotation.t0, now)}.{" "}
+              <button className="link-button" onClick={() => scrollTo(rotation.retire.recommended ? "retire" : "verification")}>
+                {rotation.retire.recommended ? "Retire the old version" : "See verification"}
+              </button>
+            </span>
+          </p>
+        ) : (
+          <p className={`verdict-line tone-${tone}`}>
+            <span className="verdict-tag">{verdictLabel(plan.verdict)}</span>
+            <span>{verdictAnswer(plan)}</span>
+          </p>
+        )}
         <dl className="facts">
           <div><dt>Stale window</dt><dd>{plan.maxStaleWindow || "Not known"}</dd></div>
           <div><dt>Source</dt><dd><span className="source-cell"><ProviderBadge provider={credential.key.provider} />{sourceLink ? <a href={sourceLink}><Id text={credential.key.storeRef} /></a> : <Id text={credential.key.storeRef} />}</span>{(credential.key.location || credential.key.region) && <span className="sub"><Id text={credential.key.location || credential.key.region} />{credential.key.mount && <>, mount <code>{credential.key.mount}</code></>}</span>}</dd></div>
           <div><dt>Synced by</dt><dd>{syncedBy}{parents.length > 0 && <> from ClusterExternalSecret <code>{parents.join(", ")}</code></>}</dd></div>
           {credential.properties.length > 0 && <div><dt>Properties</dt><dd>{credential.properties.map((property) => <code key={property} className="ns">{property}</code>)}</dd></div>}
         </dl>
-        {rotation && (
-          <p className="rotation-line">
-            A rotation started at {formatTime(rotation.t0, now)} and is {rotationState(rotation.state)}. {adopted} of {rotation.consumers.length} consumers adopted the new value.{" "}
-            <button className="link-button" onClick={() => scrollTo(rotation.retire.recommended ? "retire" : "verification")}>
-              {rotation.retire.recommended ? "See the retire decision" : "See verification"}
-            </button>
-          </p>
-        )}
       </header>
 
       {imported && (
@@ -140,7 +148,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
 
       <section id="map" aria-labelledby="map-title">
         <h2 id="map-title">Resource map</h2>
-        <p className="lede">How the value flows from the provider to each workload. Select a workload for details.</p>
+        <p className="lede">From the provider key to each workload that reads it. Select a workload for details.</p>
         <ResourceMap map={map} now={now} onSelect={(anchor) => scrollTo(anchor, true)} />
       </section>
 
@@ -185,7 +193,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
       <section id="plan" aria-labelledby="plan-title">
         <h2 id="plan-title">Rotation plan</h2>
         {rotation ? <details className="plan-fold"><summary>Show the {plan.steps.length} steps</summary>{steps}</details> : <>
-          <p className="lede">Run these by hand, in order. The server prints the commands and never runs them.</p>
+          <p className="lede">{me.actions ? "Run the steps in order. A button runs its step as you, after a dry run and your confirm." : "Run the steps in order. Rotaseer shows the commands and does not run them."}</p>
           {steps}
         </>}
       </section>
@@ -237,7 +245,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
               </>
             ) : (
               <>
-                <p className="retire-no">Not yet. Keep the old version until these are cleared:</p>
+                <p className="retire-no">Keep the old version until these clear:</p>
                 <ul className="blockers">{rotation.retire.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
               </>
             )}
@@ -302,4 +310,38 @@ export function StepAction({ kind, target }: { kind: string; target: ObjectRef }
     return <EditButton kind={target.kind} namespace={namespace} name={target.name} />;
   }
   return null;
+}
+
+// Cluster actions for the whole credential, like the sync and restart buttons of a GitOps tool.
+function CredentialToolbar({ credential }: { credential: Credential }) {
+  const me = useContext(SessionContext);
+  if (!me.actions) return null;
+  const syncable = credential.bindings.filter((binding) => binding.externalSecret.namespace && (binding.externalSecret.kind === "SyncedSecret" || binding.externalSecret.kind === "ExternalSecret" || !binding.externalSecret.kind));
+  const workloads = new Map<string, ObjectRef>();
+  for (const binding of credential.bindings) {
+    for (const consumer of binding.consumers) {
+      if (consumer.workload.namespace && RESTARTABLE.includes(consumer.workload.kind)) workloads.set(refName(consumer.workload), consumer.workload);
+    }
+  }
+  const many = syncable.length > 1;
+  return (
+    <div className="toolbar" role="toolbar" aria-label="Actions">
+      {syncable.slice(0, 3).map((binding) => {
+        const ref = binding.externalSecret;
+        return <ActionButton key={`sync-${refName(ref)}`} label={many ? `Sync ${refName(ref)}` : "Sync"} request={{ action: "sync", kind: ref.kind || "ExternalSecret", namespace: ref.namespace ?? "", name: ref.name }} />;
+      })}
+      {[...workloads.values()].slice(0, 3).map((workload) => (
+        <ActionButton key={`restart-${refName(workload)}`} label={`Restart ${workload.name}`} request={{ action: "restart", kind: workload.kind, namespace: workload.namespace ?? "", name: workload.name }} />
+      ))}
+      {syncable.length === 1 && syncable[0].externalSecret.kind === "SyncedSecret" && (
+        <EditButton kind="SyncedSecret" namespace={syncable[0].externalSecret.namespace} name={syncable[0].externalSecret.name} />
+      )}
+    </div>
+  );
+}
+
+function rotationHeaderTone(state: string): string {
+  if (state === "VERIFIED" || state === "RETIRE_READY") return "safe";
+  if (state === "STALLED") return "blocked";
+  return "steps";
 }

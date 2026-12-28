@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SessionChip, SessionContext, useMe } from "./actions";
 import {
   DEMO_MODE, fetchCredential, fetchInventory, fetchSecretDetail, fetchSettings,
@@ -7,16 +7,15 @@ import {
 import { CliPage } from "./CliPage";
 import { CredentialList } from "./CredentialList";
 import { CredentialPage } from "./CredentialPage";
-import { clampStep, loadFixture, withStorySecrets, withStoryState } from "./demo";
+import { loadFixture, withStorySecrets, withStoryState } from "./demo";
 import rawFixture from "./demo/fixture.json";
 import { bindingsOfSecret, findSource } from "./inventory";
 import { LogoMark } from "./Logo";
 import { OverviewPage } from "./OverviewPage";
-import { credentialHref, parseRoute, routeKey, section, type Page, type Route } from "./route";
+import { parseRoute, routeKey, section, type Page, type Route } from "./route";
 import { ScopePage } from "./ScopePage";
 import { SecretDetail, SecretsPage } from "./SecretsPage";
 import { SourceDetail, SourcesPage } from "./SourcesPage";
-import { StoryBar } from "./StoryBar";
 import type { CliSample, Fixture, Settings } from "./types";
 
 function useRoute(): Route {
@@ -69,33 +68,18 @@ export const NAV: Array<{ page: Page; href: string; label: string }> = [
 // The CLI sample is static, so the live dashboard shows it too.
 const CLI_SAMPLE = (rawFixture as unknown as Fixture).cli as CliSample;
 
+const DEMO_STEP = 2;
+
 export default function App() {
   const route = useRoute();
   const me = useMe(!DEMO_MODE);
   const fixture = useMemo<Fixture | null>(() => (DEMO_MODE ? loadFixture() : null), []);
-  const [step, setStep] = useState(0);
-  const fromStory = useRef(false);
 
   const key = routeKey(route);
   useEffect(() => {
-    if (fromStory.current) {
-      fromStory.current = false;
-      return;
-    }
     window.scrollTo(0, 0);
     document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
   }, [key]);
-
-  const changeStep = (index: number) => {
-    if (!fixture) return;
-    const next = clampStep(index, fixture.story.length);
-    setStep(next);
-    const target = credentialHref(fixture.story[next].credentialId);
-    if (window.location.hash !== target) {
-      fromStory.current = true;
-      window.location.hash = target;
-    }
-  };
 
   const needsInventory = !fixture && INVENTORY_PAGES.includes(route.page);
   const inventory = useLive<Inventory>(needsInventory ? fetchInventory : null, "inventory");
@@ -103,7 +87,8 @@ export default function App() {
   const detail = useLive<CredentialDetail>(fixture || route.page !== "credential" ? null : (signal) => fetchCredential(route.id, signal), key);
   const secretDetail = useLive<SecretDetailData>(fixture || route.page !== "secret" ? null : (signal) => fetchSecretDetail(route.namespace, route.name, signal), key);
 
-  const story = fixture?.story[step];
+  // The demo shows one moment of the rotation story: the rollout in progress.
+  const story = fixture?.story[DEMO_STEP];
   const now = story ? new Date(story.at) : new Date();
   const currentSettings = fixture?.settings ?? settings.data;
 
@@ -165,7 +150,6 @@ export default function App() {
   }
 
   const current = section(route.page);
-  const away = !(route.page === "credential" && story && route.id === story.credentialId);
   return (
     <SessionContext.Provider value={me}>
     <div className="shell">
@@ -180,8 +164,9 @@ export default function App() {
           <SessionChip />
         </div>
       </header>
-      {fixture && <StoryBar steps={fixture.story} index={step} onChange={changeStep} away={away} />}
-      <main id="content" tabIndex={-1}>{content}</main>
+      <div className="workspace">
+        <main id="content" tabIndex={-1}>{content}</main>
+      </div>
     </div>
     </SessionContext.Provider>
   );

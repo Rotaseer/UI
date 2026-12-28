@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { CredentialPage, heldVersion, retireCommandFor } from "./CredentialPage";
 import { rotationTone } from "./CredentialList";
+import { SessionContext, type Me } from "./actions";
 import { withStoryState } from "./demo";
 import rawFixture from "./demo/fixture.json";
 import type { Credential, Fixture, Rotation } from "./types";
@@ -28,6 +29,37 @@ describe("credential page", () => {
     root = createRoot(container);
     act(() => root.render(<CredentialPage credential={item} rotation={rotation} settings={fixture.settings} demo={demo} now={now} />));
   }
+
+  function renderAs(me: Me, demo = false) {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root.render(<SessionContext.Provider value={me}><CredentialPage credential={credential} rotation={null} settings={fixture.settings} demo={demo} now={now} /></SessionContext.Provider>));
+  }
+
+  it("shows sync and restart in the header toolbar when actions are on", () => {
+    renderAs({ actions: true, signedIn: true, user: "ana@example.com", csrf: "t" });
+    const labels = [...container.querySelectorAll(".toolbar button, .toolbar a")].map((node) => node.textContent);
+    expect(labels.some((label) => label?.startsWith("Sync"))).toBe(true);
+    expect(labels.some((label) => label?.startsWith("Restart"))).toBe(true);
+    expect(container.querySelector("h1")?.textContent).toBe(credential.displayName);
+  });
+
+  it("shows the rotation state in the header once a rotation runs", () => {
+    render(fixture.story[2].rotation);
+    const line = container.querySelector(".verdict-line")?.textContent ?? "";
+    expect(line).not.toContain("Ready to rotate");
+    expect(line).toMatch(/of \d+ consumers? runs?/);
+  });
+
+  it("hides the toolbar when actions are off or in the demo", () => {
+    renderAs({ actions: false, signedIn: false });
+    expect(container.querySelector(".toolbar")).toBeNull();
+    act(() => root.unmount());
+    container.remove();
+    renderAs({ actions: true, signedIn: true, user: "ana@example.com", csrf: "t" }, true);
+    expect(container.querySelector(".toolbar")).toBeNull();
+  });
 
   it("puts the resource map before the consumers and jumps to a consumer from a workload node", () => {
     render(fixture.story[2].rotation);

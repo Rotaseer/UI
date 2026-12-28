@@ -22,15 +22,15 @@ export function verdictTone(verdict: string): string {
   }
 }
 
-// The direct answer to "can I rotate this now?".
+// One line on whether the credential can be rotated now.
 export function verdictAnswer(plan: RotationPlan): string {
-  const manual = plan.steps.filter((step) => !step.automatic && step.kind !== "retire").length;
   const first = plan.reasons[0] ?? "";
+  const count = plan.steps.length;
   switch (plan.verdict) {
-    case "SAFE": return "Yes. No consumer needs a sync or a restart.";
-    case "NEEDS_STEPS": return `Yes, if you follow the plan below. ${manual} of its ${plan.steps.length} steps ${manual === 1 ? "is" : "are"} yours to run.`;
-    case "BLOCKED": return `No, not yet. ${first}`.trim();
-    default: return `Rotaseer cannot tell yet. ${first}`.trim();
+    case "SAFE": return "Ready to rotate. No consumer needs a sync or a restart.";
+    case "NEEDS_STEPS": return `Ready to rotate with the ${count} ${count === 1 ? "step" : "steps"} in the plan.`;
+    case "BLOCKED": return `Blocked. ${first}`.trim();
+    default: return `Not enough data yet. ${first}`.trim();
   }
 }
 
@@ -112,6 +112,24 @@ const states: Record<string, string> = {
   RETIRE_READY: "ready to retire the old version",
   STALLED: "stalled",
 };
+
+const shortStates: Record<string, string> = {
+  PENDING_SYNC: "Syncing",
+  SYNCED: "Synced",
+  CONSUMERS_PENDING: "Rolling out",
+  VERIFIED: "Verified",
+  RETIRE_READY: "Retire ready",
+  STALLED: "Stalled",
+};
+
+// A short status label for a rotation, for the page header.
+export function rotationLabel(state: string): string {
+  return shortStates[state] ?? sentenceCase(state.toLowerCase().replaceAll("_", " "));
+}
+
+function sentenceCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 export function rotationState(state: string): string {
   return states[state] ?? state.toLowerCase().replaceAll("_", " ");

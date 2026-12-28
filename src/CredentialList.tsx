@@ -32,7 +32,7 @@ export function CredentialList({ items }: { items: CredentialSummary[] }) {
     <>
       <header className="page-head">
         <h1 tabIndex={-1}>Credentials</h1>
-        <p>Each row is one remote key, grouped across namespaces and sources. Open one to see if you can rotate it now.</p>
+        <p>Each row is one remote key, grouped across namespaces and sources.</p>
       </header>
 
       <div className="filters">

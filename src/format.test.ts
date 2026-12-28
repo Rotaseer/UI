@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onRotation, readableTimes, verdictAnswer, verdictLabel, verdictTone } from "./format";
+import { onRotation, readableTimes, verdictAnswer, verdictLabel, verdictTone, rotationLabel } from "./format";
 import type { Consumer, RotationPlan } from "./types";
 
 const plan = (verdict: RotationPlan["verdict"], reasons: string[] = []): RotationPlan => ({
@@ -23,10 +23,17 @@ describe("verdict mapping", () => {
     expect(new Set(["SAFE", "NEEDS_STEPS", "BLOCKED", "UNKNOWN"].map(verdictTone)).size).toBe(4);
   });
 
-  it("answers the question in plain words", () => {
-    expect(verdictAnswer(plan("NEEDS_STEPS"))).toBe("Yes, if you follow the plan below. 1 of its 3 steps is yours to run.");
-    expect(verdictAnswer(plan("BLOCKED", ["Sync is failing."]))).toBe("No, not yet. Sync is failing.");
-    expect(verdictAnswer(plan("UNKNOWN"))).toBe("Rotaseer cannot tell yet.");
+  it("says in one line whether the credential can rotate", () => {
+    expect(verdictAnswer(plan("SAFE"))).toBe("Ready to rotate. No consumer needs a sync or a restart.");
+    expect(verdictAnswer(plan("NEEDS_STEPS"))).toBe("Ready to rotate with the 3 steps in the plan.");
+    expect(verdictAnswer(plan("BLOCKED", ["Sync is failing."]))).toBe("Blocked. Sync is failing.");
+    expect(verdictAnswer(plan("UNKNOWN"))).toBe("Not enough data yet.");
+  });
+
+  it("gives a short label for each rotation state", () => {
+    expect(rotationLabel("VERIFIED")).toBe("Verified");
+    expect(rotationLabel("CONSUMERS_PENDING")).toBe("Rolling out");
+    expect(rotationLabel("SOMETHING_NEW")).toBe("Something new");
   });
 });
 

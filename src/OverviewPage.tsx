@@ -33,7 +33,7 @@ export function OverviewPage({ sources, secrets, credentials, settings, now }: P
   return (
     <>
       <PageHead title="Overview">
-        {plural(sources.length, "source")} feed {plural(sync.total, "synced secret")} in {plural(overview.namespaces.length, "namespace")}.
+        {plural(sync.total, "synced secret")} from {plural(sources.length, "source")} in {plural(overview.namespaces.length, "namespace")}.
         Rotaseer shows names, versions and times. It never shows values.
       </PageHead>
 
@@ -115,9 +115,9 @@ export function OverviewPage({ sources, secrets, credentials, settings, now }: P
         <aside className="panel attention" aria-labelledby="ov-attention">
           <div className="panel-head">
             <h2 id="ov-attention">Needs attention</h2>
-            <span className="count-pill">{overview.attention.length}</span>
+            {overview.attention.length > 0 && <span className="count-pill">{overview.attention.length}</span>}
           </div>
-          {overview.attention.length === 0 ? <p className="panel-sub">Nothing. Every source is ready and every SyncedSecret is in sync.</p> : (
+          {overview.attention.length === 0 ? <p className="panel-sub">All sources are ready and every SyncedSecret is in sync.</p> : (
             <ol className="attention-list">
               {overview.attention.map((item) => (
                 <li key={item.href + item.title} className={`attention-${item.tone}`}>
@@ -146,7 +146,7 @@ export function OverviewPage({ sources, secrets, credentials, settings, now }: P
             </ul>
           )}
 
-          <h3 className="panel-h3">Can each credential rotate now?</h3>
+          <h3 className="panel-h3">Rotation readiness</h3>
           <ul className="verdict-counts">
             {VERDICTS.map((verdict) => (
               <li key={verdict} className={`tone-${verdictTone(verdict)}`}>

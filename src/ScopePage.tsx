@@ -49,9 +49,11 @@ export function ScopePage({ settings }: { settings: Settings }) {
             <li className="check-yes">ESO objects, as a read-only import view.</li>
             <li className="check-no">{settings.permissions.secretObjectsRequested ? "It requests Secret objects." : "No Secret objects and no values. Its ServiceAccount has no access to Secrets."}</li>
             <li className="check-no">No auth material from sources, and no fake provider data.</li>
-            <li className="check-no">{settings.permissions.mutationsEnabled ? "It can change resources." : "It changes nothing. Plans print commands for a human to run."}</li>
+            {settings.permissions.mutationsEnabled
+              ? <li className="check-yes">Dashboard actions are on. Changes run as the signed-in person, through impersonation, after a dry run and a confirm. Its own ServiceAccount has no write verbs.</li>
+              : <li className="check-no">It changes nothing. Plans print commands for a human to run.</li>}
           </ul>
-          <p className="sub">Mode: {readOnly ? "read-only" : settings.permissions.mode}.</p>
+          <p className="sub">Mode: {readOnly ? "read-only" : settings.permissions.mode === "actions" ? "dashboard actions" : settings.permissions.mode}.</p>
         </section>
 
         <section className="panel" aria-labelledby="scope-controller">
