@@ -11,9 +11,9 @@
 .mark { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-sm); font-weight: 700; }
 .mark-yes { color: var(--verdigris); }
 .mark-no { color: var(--carmine); }
-.scope-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.scope-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: var(--t-sm); background: var(--paper); border: 1px solid var(--rule); border-radius: 999px; }
-.scope-chip .status-icon { color: var(--verdigris); }
+.scope-ns-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.scope-ns { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: var(--t-sm); background: var(--paper); border: 1px solid var(--rule); border-radius: 999px; }
+.scope-ns .status-icon { color: var(--verdigris); }
 .scope-kv { margin-top: 12px; }
 @media (max-width: 760px) {
   .scope-view .scope-strip { grid-template-columns: minmax(0, 1fr); }

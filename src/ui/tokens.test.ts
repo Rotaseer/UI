@@ -80,6 +80,25 @@ const MARKS: Array<[string, string]> = [
 
 const themes = { light: colorTokens(block(css, "light")), dark: colorTokens(block(css, "dark")) };
 
+// A class styled for the dark console in one stylesheet and for a light surface in another
+// keeps the console text color on the light surface.
+function consoleClashes(sheets: Record<string, string>): string[] {
+  const uses = new Map<string, { console: string[]; light: string[] }>();
+  for (const [file, text] of Object.entries(sheets)) {
+    for (const [, selectors, body] of text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+      for (const selector of selectors.split(",")) {
+        const name = selector.trim().match(/^\.([\w-]+)$/)?.[1];
+        if (!name) continue;
+        const entry = uses.get(name) ?? { console: [], light: [] };
+        if (/var\(--console/.test(body)) entry.console.push(file);
+        if (/background: var\(--(paper|mineral)\)/.test(body)) entry.light.push(file);
+        uses.set(name, entry);
+      }
+    }
+  }
+  return [...uses].filter(([, e]) => e.console.some((f) => e.light.some((g) => g !== f))).map(([name]) => name);
+}
+
 describe.each(["light", "dark"] as const)("the %s theme", (theme) => {
   const tokens = themes[theme];
   it.each(TEXT)("%s on %s reads at 4.5:1 or more", (fg, bg) => {
@@ -124,6 +143,12 @@ describe("theme tokens", () => {
     }
   });
 
+  it("never reuses a console class on a light surface", () => {
+    const files = fs.readdirSync(`${node.cwd()}/src`, { recursive: true }).filter((file) => file.endsWith(".css"));
+    const sheets = Object.fromEntries(files.map((file) => [file, fs.readFileSync(`${node.cwd()}/src/${file}`, "utf8")]));
+    expect(consoleClashes(sheets)).toEqual([]);
+  });
+
   it("keeps the small code sizes on the type scale", () => {
     expect(css).toMatch(/\.diff \{[^}]*font-size: var\(--t-xs\)/);
     expect(css).toMatch(/\.editor-text \{[^}]*font-size: var\(--t-xs\)/);
@@ -136,6 +161,14 @@ describe("the token checks", () => {
 
   it("reads color tokens and skips the others", () => {
     expect([...light.keys()]).toEqual(["--ink", "--paper", "--rule"]);
+  });
+
+  it("finds a console class restyled on a light surface", () => {
+    const sheets = {
+      "styles.css": ".chip { color: var(--console-muted); }\n.ok { color: var(--console-text); }",
+      "page.css": ".chip { background: var(--paper); }\n.ok-row { background: var(--paper); }",
+    };
+    expect(consoleClashes(sheets)).toEqual(["chip"]);
   });
 
   it("finds a token the dark theme forgot", () => {

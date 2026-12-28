@@ -98,8 +98,8 @@ export function ScopePage({ settings }: { settings: Settings }) {
 
       <div {...panel("namespaces")}>
         {settings.namespaces.length === 0 ? <p className="scope-note">No namespaces in scope.</p> : (
-          <ul className="scope-chips plain" aria-label="Namespaces in scope">
-            {settings.namespaces.map((ns) => <li key={ns} className="scope-chip"><StatusIcon tone="ok" /><code>{ns}</code></li>)}
+          <ul className="scope-ns-list plain" aria-label="Namespaces in scope">
+            {settings.namespaces.map((ns) => <li key={ns} className="scope-ns"><StatusIcon tone="ok" /><code>{ns}</code></li>)}
           </ul>
         )}
       </div>

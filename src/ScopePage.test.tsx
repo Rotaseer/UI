@@ -76,7 +76,7 @@ describe("scope page", () => {
 
   it("lists every namespace and every API resource", () => {
     const view = mount(readOnly);
-    expect(view.querySelectorAll("#scope-panel-namespaces .scope-chip")).toHaveLength(settings.namespaces.length);
+    expect(view.querySelectorAll("#scope-panel-namespaces .scope-ns")).toHaveLength(settings.namespaces.length);
     expect(view.querySelectorAll("#scope-panel-api tbody tr")).toHaveLength(settings.supportedResourceTypes.length);
   });
 
