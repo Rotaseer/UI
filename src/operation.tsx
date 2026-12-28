@@ -32,6 +32,10 @@ export interface PhaseRow {
 const SLOW_MS = 5 * 60_000;
 // In the demo a sync is done after this long.
 const SIMULATED_SETTLE_MS = 2000;
+// How long a notice away from the credential page stays. The server refreshes fast for two minutes
+// after a change, so by then the page itself shows the result.
+export const NOTICE_MS = 2 * 60_000;
+const SIMULATED_NOTICE_MS = SIMULATED_SETTLE_MS + 8000;
 const POLL_MS = 2_000;
 
 export interface OperationsState {
@@ -306,19 +310,20 @@ export function OperationNotices() {
   const ops = useContext(OperationsContext);
   const me = useContext(SessionContext);
   const [now, setNow] = useState(() => nowDate());
-  const list = ops?.operations ?? [];
-  const waiting = list.some((operation) => now.getTime() - Date.parse(operation.startedAt) < SIMULATED_SETTLE_MS);
+  const keep = me.simulated ? SIMULATED_NOTICE_MS : NOTICE_MS;
+  const list = (ops?.operations ?? []).filter((operation) => now.getTime() - Date.parse(operation.startedAt) < keep);
+  const showing = list.length > 0;
   useEffect(() => {
-    if (!waiting) return;
+    if (!showing) return;
     const tick = window.setInterval(() => setNow(nowDate()), 500);
     return () => window.clearInterval(tick);
-  }, [waiting]);
-  if (!ops || list.length === 0) return null;
+  }, [showing]);
+  if (!ops || !showing) return null;
   const verb = (operation: Operation) => (operation.action === "sync" ? "Sync" : "Restart");
   const where = (operation: Operation) => refName(operation.target);
   const text = (operation: Operation) => {
     const age = now.getTime() - Date.parse(operation.startedAt);
-    if (!me.simulated) return `${verb(operation)} requested for ${where(operation)} by ${operation.user}. The server refreshes in a few seconds.`;
+    if (!me.simulated) return `${verb(operation)} requested for ${where(operation)} by ${operation.user} at ${formatTime(operation.startedAt, now)}.`;
     return age < SIMULATED_SETTLE_MS ? `${verb(operation)} of ${where(operation)} is running.` : `${verb(operation)} of ${where(operation)} finished.`;
   };
   const href = (operation: Operation) => (operation.action === "sync" && operation.target.namespace ? secretHref(operation.target.namespace, operation.target.name) : "");

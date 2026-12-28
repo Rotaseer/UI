@@ -15,7 +15,7 @@ import { applyOperations, applySecretOperations } from "./demo/overlay";
 import { freshPodName, manifestFor, simulatedCredential } from "./demo/simulate";
 import { rotationRunning } from "./format";
 import { providerName } from "./inventory";
-import { OperationNotices, OperationsContext, type Operation } from "./operation";
+import { NOTICE_MS, OperationNotices, OperationsContext, type Operation } from "./operation";
 import { attentionRows, podFactsById } from "./pages/overview/attention";
 import { NO_CREDENTIAL_FILTERS, credentialLabels, facetOptions } from "./pages/credentials/credentialFilters";
 import { scopeCards } from "./pages/scope/ScopeStatus";
@@ -493,5 +493,37 @@ describe("demo simulation", () => {
     expect(note.querySelector("a")!.getAttribute("href")).toBe("#/secrets/ledger/ledger-signing-key");
     click(button("Close"));
     expect(ops.dismiss).toHaveBeenCalled();
+  });
+
+  it("drops a live notice once the server has had time to show the result", () => {
+    vi.useFakeTimers();
+    try {
+      const target = { kind: "SyncedSecret", namespace: "ledger", name: "ledger-signing-key" };
+      const ops = { operations: [op("sync", target, new Date().toISOString())], dismiss: vi.fn(), start: vi.fn() };
+      mount(<SessionContext.Provider value={LIVE}><OperationsContext.Provider value={ops}><OperationNotices /></OperationsContext.Provider></SessionContext.Provider>);
+      const note = container.querySelector(".op-notice")!;
+      expect(note.textContent).toContain("Sync requested for ledger/ledger-signing-key by");
+      expect(note.textContent).not.toContain("refreshes in a few seconds");
+      act(() => vi.advanceTimersByTime(NOTICE_MS - 1000));
+      expect(container.querySelector(".op-notice")).not.toBeNull();
+      act(() => vi.advanceTimersByTime(2000));
+      expect(container.querySelector(".op-notice")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops a simulated notice a few seconds after it finished", () => {
+    vi.useFakeTimers();
+    try {
+      const ops = { operations: [op("sync", { kind: "SyncedSecret", namespace: "ledger", name: "ledger-signing-key" }, new Date().toISOString())], dismiss: vi.fn(), start: vi.fn() };
+      mount(<SessionContext.Provider value={SIM}><OperationsContext.Provider value={ops}><OperationNotices /></OperationsContext.Provider></SessionContext.Provider>);
+      act(() => vi.advanceTimersByTime(3000));
+      expect(container.querySelector(".op-notice")!.textContent).toContain("finished");
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(container.querySelector(".op-notice")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
