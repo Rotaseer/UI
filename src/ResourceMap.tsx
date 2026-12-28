@@ -1,48 +1,96 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { describeCommand } from "./actions/commands";
+import { KebabMenu, type KebabItem } from "./actions/KebabMenu";
+import { ObjectMenu } from "./actions/ObjectMenu";
 import { formatTime } from "./format";
-import { childrenOf, type MapEdge, type MapNode, type ResourceMap as MapData } from "./mapData";
+import { Icon, KindIcon, StatusIcon } from "./icons";
+import { shortVersion } from "./inventory";
+import { NO_FILTER, childrenOf, kindsIn, matchNodes, type MapEdge, type MapNode, type ResourceMap as MapData, type TreeFilter, type TreeMatch } from "./mapData";
+import { age } from "./pods";
+import { TreeFilters, ZOOM_STEPS } from "./resources/TreeFilters";
+import "./resources/resources.css";
 
 interface Props {
   map: MapData;
   now: Date;
-  onSelect: (anchor: string) => void;
+  selected?: string;
+  onSelect: (node: MapNode) => void;
 }
 
-// Allows a line break after a slash and before an inner capital, so kinds like ClusterExternalSecret wrap cleanly.
-function Breakable({ text }: { text: string }) {
-  const parts = text.split(/(?<=\/)|(?<=[a-z])(?=[A-Z])/);
-  return <>{parts.map((part, index) => <span key={index}>{index > 0 && <wbr />}{part}</span>)}</>;
+interface ViewProps extends Props {
+  match: TreeMatch;
+  zoom: number;
 }
 
-const toneWords: Record<string, string> = { idle: "No rotation", ok: "Synced or adopted", pending: "Pending", failed: "Failing" };
+const toneWords: Record<string, string> = { idle: "No change", ok: "Healthy or adopted", pending: "Waiting", failed: "Failing" };
+const stateWords: Record<string, string> = { idle: "No change", ok: "Healthy", pending: "Waiting", failed: "Failing" };
 
-function NodeCard({ node, now, onSelect }: { node: MapNode; now: Date; onSelect: (anchor: string) => void }) {
-  const body = (
-    <>
-      <span className="node-kind"><Breakable text={node.label} /></span>
-      <code className="node-name"><Breakable text={node.name} /></code>
-      {node.meta && <span className="node-meta"><Breakable text={node.meta} /></span>}
-      <span className="node-chip">
-        {node.grade && <span className={`node-grade grade-${node.grade.toLowerCase()}`} aria-label={`Grade ${node.grade}`}>{node.grade}</span>}
-        <span>{node.chip}{node.at ? ` ${formatTime(node.at, now)}` : ""}</span>
-      </span>
-    </>
-  );
-  const className = `node node-${node.kind} node-tone-${node.tone}`;
-  if (node.anchor) {
-    return (
-      <button type="button" className={className} data-node={node.id} onClick={() => onSelect(node.anchor!)}
-        aria-label={`${node.label} ${node.meta ? `${node.meta.replace(/^in /, "")}/` : ""}${node.name}. ${node.grade ? `Grade ${node.grade}. ` : ""}${node.chip}. Show this consumer.`}>
-        {body}
-      </button>
-    );
+// The menu for a node. Kinds with a known object get the shared object menu, the rest a short list.
+function NodeMenu({ node, onSelect }: { node: MapNode; onSelect: (node: MapNode) => void }): ReactNode {
+  const open = () => onSelect(node);
+  const where = node.meta?.startsWith("in ") ? node.meta.slice(3) : "";
+  if (node.kind === "more") return null;
+  if (node.kind === "external" || node.kind === "workload" || node.kind === "pod") {
+    return <ObjectMenu kind={node.kind === "pod" ? "Pod" : node.label} namespace={where} name={node.name} onOpenPanel={open} />;
   }
-  return <div className={className} data-node={node.id}>{body}</div>;
+  const items: KebabItem[] = [{ label: "Open details", onSelect: open }];
+  if (node.kind === "secret") items.push({ label: "Describe", command: describeCommand("Secret", where, node.name).command });
+  else if (node.kind === "cluster") items.push({ label: "Describe", command: `kubectl describe clusterexternalsecret ${node.name}` });
+  else if (node.kind === "store" && node.meta) {
+    const [kind, ...rest] = node.meta.split("/");
+    if (rest.length) items.push({ label: "Describe the source", command: describeCommand(kind, rest.length === 2 ? rest[0] : "", rest[rest.length - 1]).command });
+  }
+  return <KebabMenu label={`Actions for ${node.label} ${node.name}`} items={items} />;
 }
 
-interface Path { id: string; d: string; tone: string; x: number; y: number }
+function NodeCard({ node, now, selected, dim, onSelect }: { node: MapNode; now: Date; selected: boolean; dim?: "dim" | "path"; onSelect: (node: MapNode) => void }) {
+  const where = node.meta?.startsWith("in ") ? node.meta.slice(3) : undefined;
+  const extra = where ? undefined : node.meta;
+  const label = `${node.label} ${where ? `${where}/` : ""}${node.name}. ${node.grade ? `Grade ${node.grade}. ` : ""}${node.chip ? `${node.chip}. ` : ""}State: ${stateWords[node.tone] ?? node.tone}. ${node.version ? `Version ${shortVersion(node.version)}. ` : ""}${selected ? "Selected. " : ""}Show details.`;
+  const trail = node.kind === "pod"
+    ? (node.since ? `Up ${age(node.since, now)}` : "")
+    : [node.version ? shortVersion(node.version) : "", node.since ? age(node.since, now) : ""].filter(Boolean).join(" · ");
+  return (
+    <div className={`node-shell${dim ? ` ${dim}` : ""}`} data-node={node.id}>
+      <button type="button" className={`node node-${node.kind} node-tone-${node.tone}${selected ? " selected" : ""}`}
+        aria-pressed={selected} aria-label={label} title={`${node.label} ${node.name}`} onClick={() => onSelect(node)}>
+        <span className="node-icon"><KindIcon kind={node.kind} /></span>
+        <span className="node-body">
+          <code className="node-name">{node.short ? <><span className="node-prefix">…-</span>{node.short}</> : node.name}</code>
+          <span className="node-kind">{node.label}{where && <> <span className="node-ns">{where}</span></>}{extra && <> · {extra}</>}</span>
+          {node.chip && (
+            <span className="node-chip">
+              <StatusIcon tone={node.tone} />
+              <span className="node-chip-text" title={node.chip}>{node.chip}{node.at ? ` ${formatTime(node.at, now)}` : ""}</span>
+              {node.grade && <span className={`node-grade grade-${node.grade.toLowerCase()}`} aria-hidden="true">{node.grade}</span>}
+            </span>
+          )}
+          {trail && (
+            <span className="node-trail">
+              {node.kind !== "pod" && <span className="node-sync" aria-hidden="true"><Icon name="sync" /></span>}
+              <code title={node.version ?? undefined}>{trail}</code>
+            </span>
+          )}
+        </span>
+      </button>
+      <span className="node-menu"><NodeMenu node={node} onSelect={onSelect} /></span>
+    </div>
+  );
+}
 
-// Draws curved connectors between the measured node boxes.
+const dimOf = (match: TreeMatch, id: string): "dim" | "path" | undefined => (!match.active || match.matches.has(id) ? undefined : match.path.has(id) ? "path" : "dim");
+
+interface Path { id: string; d: string; tone: string }
+
+// An elbow line with rounded corners, from the right side of one box to the left side of the next.
+export function elbow(x1: number, y1: number, x2: number, y2: number): string {
+  const mid = x1 + (x2 - x1) / 2;
+  if (Math.abs(y2 - y1) < 1) return `M${x1},${y1} H${x2}`;
+  const dir = y2 > y1 ? 1 : -1;
+  const r = Math.min(8, Math.abs(y2 - y1) / 2, (x2 - x1) / 2);
+  return `M${x1},${y1} H${mid - r} Q${mid},${y1} ${mid},${y1 + dir * r} V${y2 - dir * r} Q${mid},${y2} ${mid + r},${y2} H${x2}`;
+}
+
 function useConnectors(edges: MapEdge[], key: string) {
   const ref = useRef<HTMLDivElement>(null);
   const [paths, setPaths] = useState<Path[]>([]);
@@ -52,24 +100,23 @@ function useConnectors(edges: MapEdge[], key: string) {
     const root = ref.current;
     if (!root) return;
     const measure = () => {
-      const base = root.getBoundingClientRect();
-      const boxes = new Map<string, DOMRect>();
-      root.querySelectorAll<HTMLElement>("[data-node]").forEach((element) => boxes.set(element.dataset.node!, element.getBoundingClientRect()));
-      const box = (id: string) => boxes.get(id);
+      // Offsets, not screen rectangles, so zooming the graph does not bend the lines.
+      const boxes = new Map<string, { left: number; right: number; mid: number }>();
+      root.querySelectorAll<HTMLElement>("[data-node]").forEach((element) => {
+        const cell = element.offsetParent as HTMLElement | null;
+        const left = (cell?.offsetLeft ?? 0) + element.offsetLeft;
+        const top = (cell?.offsetTop ?? 0) + element.offsetTop;
+        boxes.set(element.dataset.node!, { left, right: left + element.offsetWidth, mid: top + element.offsetHeight / 2 });
+      });
       const next: Path[] = [];
       for (const edge of edges) {
-        const from = box(edge.from);
-        const to = box(edge.to);
+        const from = boxes.get(edge.from);
+        const to = boxes.get(edge.to);
         if (!from || !to) continue;
-        const x1 = from.right - base.left;
-        const y1 = from.top + from.height / 2 - base.top;
-        const x2 = to.left - base.left;
-        const y2 = to.top + to.height / 2 - base.top;
-        const dx = Math.max((x2 - x1) / 2, 12);
-        next.push({ id: edge.id, tone: edge.tone, x: x2, y: y2, d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}` });
+        next.push({ id: edge.id, tone: edge.tone, d: elbow(from.right, from.mid, to.left, to.mid) });
       }
       setPaths(next);
-      setSize({ width: base.width, height: base.height });
+      setSize({ width: root.offsetWidth, height: root.offsetHeight });
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -82,35 +129,36 @@ function useConnectors(edges: MapEdge[], key: string) {
   return { ref, paths, size };
 }
 
-function Graph({ map, now, onSelect }: Props) {
-  const key = map.nodes.map((node) => `${node.id}:${node.tone}:${node.chip}`).join("|");
+function Graph({ map, now, selected, onSelect, match, zoom }: ViewProps) {
+  const key = map.nodes.map((node) => `${node.id}:${node.tone}:${node.chip}:${node.version ?? ""}`).join("|");
   const { ref, paths, size } = useConnectors(map.edges, key);
   return (
-    <div className="map-graph" ref={ref} style={{ gridTemplateColumns: `repeat(${map.columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${map.rows}, auto)` }}>
-      <svg className="map-edges" width={size.width} height={size.height} aria-hidden="true" focusable="false">
-        {paths.map((path) => (
-          <g key={path.id} className={`edge edge-${path.tone}`}>
-            <path d={path.d} />
-            <circle cx={path.x} cy={path.y} r="3.5" />
-          </g>
-        ))}
-      </svg>
-      {map.nodes.map((node) => (
-        <div key={node.id} className="map-cell" style={{ gridColumn: node.column + 1, gridRow: `${node.row + 1} / span ${node.span}` }}>
-          <NodeCard node={node} now={now} onSelect={onSelect} />
+    <div className="map-scroll">
+      <div className="map-zoom-box" style={size.width ? { width: size.width * zoom, height: size.height * zoom } : undefined}>
+        <div className="map-zoom" style={zoom === 1 ? undefined : { transform: `scale(${zoom})` }}>
+          <div className="map-graph" ref={ref} style={{ gridTemplateColumns: `repeat(${map.columns}, var(--node-width))`, gridTemplateRows: `repeat(${map.rows}, auto)` }}>
+            <svg className="map-edges" width={size.width} height={size.height} aria-hidden="true" focusable="false">
+              {paths.map((path) => <path key={path.id} className={`edge edge-${path.tone}`} d={path.d} />)}
+            </svg>
+            {map.nodes.map((node) => (
+              <div key={node.id} className="map-cell" style={{ gridColumn: node.column + 1, gridRow: `${node.row + 1} / span ${node.span}` }}>
+                <NodeCard node={node} now={now} selected={selected === node.id} dim={dimOf(match, node.id)} onSelect={onSelect} />
+              </div>
+            ))}
+          </div>
         </div>
-      ))}
+      </div>
     </div>
   );
 }
 
-function Tree({ map, now, onSelect }: Props) {
+function Tree({ map, now, selected, onSelect, match }: ViewProps) {
   const tone = new Map(map.edges.map((edge) => [edge.to, edge.tone]));
   const branch = (node: MapNode) => {
     const children = childrenOf(map, node.id);
     return (
       <li key={node.id} className={`edge-${tone.get(node.id) ?? "idle"}`}>
-        <NodeCard node={node} now={now} onSelect={onSelect} />
+        <NodeCard node={node} now={now} selected={selected === node.id} dim={dimOf(match, node.id)} onSelect={onSelect} />
         {children.length > 0 && <ul>{children.map(branch)}</ul>}
       </li>
     );
@@ -121,20 +169,35 @@ function Tree({ map, now, onSelect }: Props) {
 
 export function ResourceMap(props: Props) {
   const { map } = props;
-  const tones = [...new Set(map.edges.map((edge) => edge.tone))];
+  const [filter, setFilter] = useState<TreeFilter>(NO_FILTER);
+  const [zoom, setZoom] = useState(1);
+  const match = useMemo(() => matchNodes(map, filter), [map, filter]);
+  const kinds = useMemo(() => kindsIn(map), [map]);
+  const tones = [...new Set(map.nodes.map((node) => node.tone))];
+  const root = useRef<HTMLDivElement>(null);
+  // The largest zoom step at which the whole graph fits the width of the box.
+  const fit = () => {
+    const graph = root.current?.querySelector<HTMLElement>(".map-graph");
+    const box = root.current?.querySelector<HTMLElement>(".map-scroll");
+    if (!graph || !box || !graph.offsetWidth) return;
+    const room = box.clientWidth - 40;
+    setZoom([...ZOOM_STEPS].reverse().find((step) => graph.offsetWidth * step <= room) ?? ZOOM_STEPS[0]);
+  };
   return (
     <>
-      <div className="map">
-        <Graph {...props} />
-        <Tree {...props} />
+      <div className="map" ref={root}>
+        <TreeFilters filter={filter} onFilter={setFilter} kinds={kinds} zoom={zoom} onZoom={setZoom} onFit={fit} matched={match.matches.size} total={map.nodes.length} />
+        {match.active && match.matches.size === 0 && <p className="map-empty" role="status">No object matches. Clear the filters to see the whole tree.</p>}
+        <Graph {...props} match={match} zoom={zoom} />
+        <Tree {...props} match={match} zoom={zoom} />
       </div>
       <ul className="map-legend" aria-hidden="true">
         {(["ok", "pending", "failed", "idle"] as const).filter((tone) => tones.includes(tone)).map((tone) => (
-          <li key={tone}><svg width="28" height="8"><line className={`legend-line edge-${tone}`} x1="1" y1="4" x2="27" y2="4" /></svg>{toneWords[tone]}</li>
+          <li key={tone}><StatusIcon tone={tone} />{toneWords[tone]}</li>
         ))}
       </ul>
       <div className="sr-only">
-        <p>Connections, from the remote key to each workload:</p>
+        <p>Connections, from the remote key to each pod:</p>
         <ul>{map.edges.map((edge) => <li key={edge.id}>{edge.label}</li>)}</ul>
       </div>
     </>

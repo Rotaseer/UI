@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { ActionButton, RESTARTABLE, SessionContext, type ActionRequest } from "./actions";
 import { getJSON } from "./api";
+import { simulatedCredential } from "./demo/simulate";
 import { formatTime, refName } from "./format";
+import { credentialHref, secretHref } from "./route";
 import type { Binding, Consumer, Credential, ObjectRef } from "./types";
 
 // An operation is a sync or a restart someone confirmed in the dashboard. The
@@ -27,12 +29,23 @@ export interface PhaseRow {
 }
 
 const SLOW_MS = 5 * 60_000;
+// In the demo a sync is done after this long.
+const SIMULATED_SETTLE_MS = 2000;
 const POLL_MS = 2_000;
 
-export const OperationsContext = createContext<{ operations: Operation[]; start: (request: ActionRequest, user: string) => void; dismiss: (id: string) => void } | null>(null);
+export interface OperationsState {
+  operations: Operation[];
+  // Every operation started in this session, kept after it is closed. The demo replays them on its data.
+  history?: Operation[];
+  start: (request: ActionRequest, user: string) => void;
+  dismiss: (id: string) => void;
+}
+
+export const OperationsContext = createContext<OperationsState | null>(null);
 
 export function useOperationsState() {
   const [operations, setOperations] = useState<Operation[]>([]);
+  const [history, setHistory] = useState<Operation[]>([]);
   const start = (request: ActionRequest, user: string) => {
     if (request.action === "apply") return;
     const operation: Operation = {
@@ -42,10 +55,11 @@ export function useOperationsState() {
       user,
       startedAt: new Date().toISOString(),
     };
+    setHistory((list) => [operation, ...list].slice(0, 50));
     setOperations((list) => [operation, ...list.filter((item) => !(item.action === operation.action && sameRef(item.target, operation.target)))].slice(0, 5));
   };
   const dismiss = (id: string) => setOperations((list) => list.filter((item) => item.id !== id));
-  return { operations, start, dismiss };
+  return { operations, history, start, dismiss };
 }
 
 function sameRef(a: ObjectRef, b: ObjectRef): boolean {
@@ -102,7 +116,7 @@ function syncPhases(binding: Binding, after: (time?: string) => boolean): PhaseR
   if (synced) {
     rows.push({ key: "sync", label: `Controller synced ${name}`, state: "done", detail: binding.syncedVersion ? `Secret ${binding.targetSecret} holds version ${short(binding.syncedVersion)}.` : `Secret ${binding.targetSecret} is up to date.`, at: syncedAt });
   } else if (binding.syncState === "failed") {
-    rows.push({ key: "sync", label: `Controller sync of ${name}`, state: "failed", detail: binding.syncReason ? `Sync failed: ${binding.syncReason}.` : "Sync failed. The Secret keeps its last value." });
+    rows.push({ key: "sync", label: `Controller sync of ${name}`, state: "failed", detail: binding.syncReason ? `Sync failed: ${binding.syncReason}.` : "Sync failed. See the SyncedSecret for the reason." });
     return rows;
   } else {
     rows.push({ key: "sync", label: `Controller sync of ${name}`, state: "running", detail: "Waiting for the controller to read the provider and write the Secret." });
@@ -163,21 +177,62 @@ export function StatusMark({ state }: { state: PhaseState | OperationState }) {
   );
 }
 
+const RESULT_TEXT: Record<PhaseState, string> = {
+  done: "Done",
+  running: "Running",
+  failed: "Failed",
+  waiting: "Waiting",
+  skipped: "Skipped",
+  "needs-you": "Needs a restart",
+};
+
+/** One row per step with its result, for a finished operation. */
+export function ResultTable({ phases, now }: { phases: PhaseRow[]; now: Date }) {
+  return (
+    <table className="op-table">
+      <thead><tr><th scope="col">Step</th><th scope="col">Result</th><th scope="col">When</th></tr></thead>
+      <tbody>
+        {phases.map((phase) => (
+          <tr key={phase.key} className={`op-row-${phase.state}`}>
+            <td><span className="op-row-label" title={phase.detail}>{phase.label}</span><span className="op-row-detail">{phase.detail}</span></td>
+            <td><span className="op-row-state"><StatusMark state={phase.state} />{RESULT_TEXT[phase.state]}</span></td>
+            <td className="op-phase-at">{phase.at ? formatTime(phase.at, now) : ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Where "Done" goes: the SyncedSecret page for a sync, the credential for a restart. */
+export function doneHref(operation: Operation, credential: Credential): string {
+  return operation.action === "sync" && operation.target.namespace ? secretHref(operation.target.namespace, operation.target.name) : credentialHref(credential.id);
+}
+
 /** Follows the operations on this credential, polling the API while one runs. */
-export function OperationPanel({ credential }: { credential: Credential }) {
+export function OperationPanel({ credential, overlaid = false }: { credential: Credential; overlaid?: boolean }) {
   const ops = useContext(OperationsContext);
   const me = useContext(SessionContext);
-  const [latest, setLatest] = useState<Credential>(credential);
+  const [polled, setLatest] = useState<Credential>(credential);
   const [now, setNow] = useState(() => new Date());
+  const simulated = !!me.simulated;
   const mine = (ops?.operations ?? []).filter((operation) => concerns(operation, credential));
+  // In the demo the cluster is simulated on the real clock. The app can do that for the whole page, see
+  // demo/overlay.ts, and then passes `overlaid`. Otherwise the credential is polled.
+  const latest = simulated
+    ? (overlaid ? credential : mine.reduce((current, operation) => simulatedCredential(current, operation, Math.max(0, now.getTime() - Date.parse(operation.startedAt))), credential))
+    : polled;
   const results = mine.map((operation) => ({ operation, ...operationPhases(operation, latest, now) }));
   const active = results.some((result) => result.state === "running" || result.state === "slow");
 
   useEffect(() => setLatest(credential), [credential]);
   useEffect(() => {
     if (!active) return;
-    const tick = window.setInterval(() => setNow(new Date()), 1000);
+    const tick = window.setInterval(() => setNow(new Date()), simulated ? 500 : 1000);
     const controller = new AbortController();
+    if (simulated) {
+      return () => window.clearInterval(tick);
+    }
     const poll = window.setInterval(() => {
       getJSON<{ credential: Credential }>(`/api/v1/credentials/${encodeURIComponent(credential.id)}`, controller.signal)
         .then((body) => setLatest((previous) => ({ ...body.credential, plan: previous.plan })))
@@ -188,7 +243,7 @@ export function OperationPanel({ credential }: { credential: Credential }) {
       window.clearInterval(poll);
       controller.abort();
     };
-  }, [active, credential.id]);
+  }, [active, credential.id, simulated]);
   // When the last operation settles, the rest of the page reloads once.
   useEffect(() => {
     if (mine.length && !active) window.dispatchEvent(new Event("rotaseer:refresh"));
@@ -197,7 +252,7 @@ export function OperationPanel({ credential }: { credential: Credential }) {
   if (!ops || !results.length) return null;
   return (
     <div className="operations">
-      {results.map(({ operation, state, phases }, index) => (
+      {results.map(({ operation, state, phases }) => (
         <section key={operation.id} className={`operation op-${state}`} aria-label={`${operation.action} ${refName(operation.target)}`}>
           <header className="op-head">
             <StatusMark state={state} />
@@ -206,9 +261,19 @@ export function OperationPanel({ credential }: { credential: Credential }) {
               <p className="sub">Started at {formatTime(operation.startedAt, now)} by {operation.user}. {state === "running" || state === "slow" ? `Running for ${elapsed(operation.startedAt, now)}.` : took(operation.startedAt, phases)}</p>
             </div>
             <span className="op-state" role="status">{STATE_TEXT[state]}</span>
+            {simulated && <span className="sim-note">Simulated. Nothing runs.</span>}
             {state !== "running" && state !== "slow" && <button type="button" className="button small" onClick={() => ops.dismiss(operation.id)}>Close</button>}
           </header>
-          {(index === 0 || state === "running" || state === "slow" || state === "failed" || state === "needs-you") && <ol className="op-phases">
+          {(state === "succeeded" || state === "failed") && <ResultTable phases={phases} now={now} />}
+          {state !== "running" && state !== "slow" && (
+            <>
+              <footer className="op-foot">
+                <a className="button small primary" href={doneHref(operation, credential)} onClick={() => ops.dismiss(operation.id)}>Done</a>
+                {state === "needs-you" && <span className="sub">Restart the workload above to load the new value.</span>}
+              </footer>
+            </>
+          )}
+          {(state === "running" || state === "slow" || state === "needs-you") && <ol className="op-phases">
             {phases.map((phase) => (
               <li key={phase.key} className={`op-phase op-phase-${phase.state}`}>
                 <StatusMark state={phase.state} />
@@ -229,5 +294,42 @@ export function OperationPanel({ credential }: { credential: Credential }) {
         </section>
       ))}
     </div>
+  );
+}
+
+/**
+ * A line for each operation started away from its credential page, such as the Sync on the Overview.
+ * The credential page shows the full card instead. Each line links to the object and can be closed.
+ */
+export function OperationNotices() {
+  const ops = useContext(OperationsContext);
+  const me = useContext(SessionContext);
+  const [now, setNow] = useState(() => new Date());
+  const list = ops?.operations ?? [];
+  const waiting = list.some((operation) => now.getTime() - Date.parse(operation.startedAt) < SIMULATED_SETTLE_MS);
+  useEffect(() => {
+    if (!waiting) return;
+    const tick = window.setInterval(() => setNow(new Date()), 500);
+    return () => window.clearInterval(tick);
+  }, [waiting]);
+  if (!ops || list.length === 0) return null;
+  const verb = (operation: Operation) => (operation.action === "sync" ? "Sync" : "Restart");
+  const where = (operation: Operation) => refName(operation.target);
+  const text = (operation: Operation) => {
+    const age = now.getTime() - Date.parse(operation.startedAt);
+    if (!me.simulated) return `${verb(operation)} requested for ${where(operation)} by ${operation.user}. The server refreshes in a few seconds.`;
+    return age < SIMULATED_SETTLE_MS ? `${verb(operation)} of ${where(operation)} is running.` : `${verb(operation)} of ${where(operation)} finished.`;
+  };
+  const href = (operation: Operation) => (operation.action === "sync" && operation.target.namespace ? secretHref(operation.target.namespace, operation.target.name) : "");
+  return (
+    <ul className="op-notices" aria-label="Recent actions">
+      {list.map((operation) => (
+        <li key={operation.id} className="op-notice" role="status">
+          <span>{text(operation)}{me.simulated && " Simulated, nothing runs."}</span>
+          {href(operation) && <a href={href(operation)}>Open it</a>}
+          <button type="button" className="button small" onClick={() => ops.dismiss(operation.id)}>Close</button>
+        </li>
+      ))}
+    </ul>
   );
 }

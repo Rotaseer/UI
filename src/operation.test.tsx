@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActionButton, SessionContext, TrackContext, type Me } from "./actions";
-import { concerns, OperationPanel, OperationsContext, operationPhases, type Operation } from "./operation";
+import { concerns, doneHref, OperationPanel, OperationsContext, operationPhases, ResultTable, type Operation } from "./operation";
 import type { Binding, Credential } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -135,5 +135,44 @@ describe("operation panel", () => {
     expect(host.textContent).toContain("Took 2s.");
     act(() => root.unmount());
     vi.useRealTimers();
+  });
+});
+
+describe("finished operation", () => {
+  it("links Done to the SyncedSecret for a sync and to the credential for a restart", () => {
+    expect(doneHref(sync, credential({}))).toBe("#/secrets/checkout/orders-db");
+    expect(doneHref(restart, credential({}))).toBe("#/credentials/aaaaaaaaaaaaaaaa");
+  });
+
+  it("shows one row per step with its result", () => {
+    const { phases } = operationPhases(sync, credential({ lastSyncTime: later(2), syncedAt: later(2) }, { oldestReadyPodStart: later(5) }), at(10));
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() => root.render(<ResultTable phases={phases} now={at(10)} />));
+    const rows = [...host.querySelectorAll("tbody tr")].map((row) => row.querySelector(".op-row-state")!.textContent);
+    expect(rows).toEqual(["Done", "Done", "Done"]);
+    expect(host.querySelector("th")!.textContent).toBe("Step");
+    act(() => root.unmount());
+  });
+
+  it("shows the result table and a Done link when the operation succeeded", async () => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const dismiss = vi.fn();
+    const settled = credential({ lastSyncTime: later(2), syncedAt: later(2) }, { oldestReadyPodStart: later(5) });
+    await act(async () => root.render(
+      <SessionContext.Provider value={{ actions: true, signedIn: true, user: "ana@example.com", csrf: "x" }}>
+        <OperationsContext.Provider value={{ operations: [sync], start: () => {}, dismiss }}>
+          <OperationPanel credential={settled} />
+        </OperationsContext.Provider>
+      </SessionContext.Provider>,
+    ));
+    expect(host.querySelector(".op-state")!.textContent).toBe("Succeeded");
+    expect(host.querySelector(".op-table")).not.toBeNull();
+    const done = host.querySelector<HTMLAnchorElement>("a.button.primary")!;
+    expect(done.getAttribute("href")).toBe("#/secrets/checkout/orders-db");
+    await act(async () => done.click());
+    expect(dismiss).toHaveBeenCalledWith("1");
+    act(() => root.unmount());
   });
 });

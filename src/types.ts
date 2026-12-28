@@ -34,6 +34,16 @@ export interface CredentialSummary {
   rotationState?: string; // empty when no rotation was seen
 }
 
+// One pod of a consumer workload. Names and states only.
+export interface Pod {
+  name: string;
+  phase: string; // Pending | Running | Succeeded | Failed | Unknown
+  ready: boolean;
+  reason?: string; // CrashLoopBackOff, ContainerCreating, Terminating, ...
+  restarts: number;
+  startedAt?: string;
+}
+
 export interface Consumer {
   workload: ObjectRef;
   mode: string;
@@ -43,6 +53,7 @@ export interface Consumer {
   oldestReadyPodStart?: string;
   rolloutComplete: boolean;
   running?: boolean;
+  pods?: Pod[];
 }
 
 // One SyncedSecret, or one ExternalSecret imported from ESO, that reads the credential.

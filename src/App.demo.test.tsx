@@ -17,6 +17,12 @@ it("shows the step bar in the demo and calls no API", async () => {
   expect(container.querySelector(".story")).not.toBeNull();
   expect(container.textContent).toContain("Step 1 of 5");
   expect(container.textContent).toContain("Demo data");
+  expect(container.querySelector(".chip-sim")).not.toBeNull();
+  expect(container.querySelector(".appbar-refresh")).toBeNull();
+  expect(container.querySelectorAll(".attn-tile")).toHaveLength(5);
+  const sync = [...container.querySelectorAll("button")].find((item) => item.textContent === "Sync");
+  expect(sync).toBeDefined();
+  expect(sync!.getAttribute("aria-disabled")).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   act(() => root.unmount());
   container.remove();

@@ -17,6 +17,11 @@ const providerNames: Record<string, { mark: string; name: string; location: stri
   fake: { mark: "Fake", name: "Fake provider", location: "Data" },
 };
 
+// One id per provider, so aws and aws-secretsmanager are the same filter choice.
+export function canonicalProvider(provider: string): string {
+  return provider === "aws-secretsmanager" ? "aws" : provider;
+}
+
 export function providerMark(provider: string): string {
   return providerNames[provider]?.mark ?? (provider || "None");
 }
@@ -114,6 +119,58 @@ export function sortSecrets(items: SecretSummary[]): SecretSummary[] {
   return [...items].sort((a, b) => rank[readyBucket(a.ready)] - rank[readyBucket(b.ready)] || a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name));
 }
 
+export type SecretSortKey = "status" | "name" | "source" | "version" | "changed";
+
+// Sorts by one column. Ties fall back to namespace and name so the order is stable.
+export function sortSecretsBy(items: SecretSummary[], key: SecretSortKey, dir: "asc" | "desc" = "asc"): SecretSummary[] {
+  const rank = { failing: 0, unknown: 1, ready: 2 };
+  const pick = (item: SecretSummary): string | number => {
+    switch (key) {
+      case "status": return rank[readyBucket(item.ready)];
+      case "name": return `${item.namespace}/${item.name}`;
+      case "source": return sourceTitle(sourceRefOf(item));
+      case "version": return item.syncedVersions[0]?.version ?? "";
+      case "changed": return item.lastChangeTime ? Date.parse(item.lastChangeTime) || 0 : 0;
+    }
+  };
+  const sign = dir === "asc" ? 1 : -1;
+  return [...items].sort((a, b) => {
+    const x = pick(a);
+    const y = pick(b);
+    const order = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+    return order * sign || a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name);
+  });
+}
+
+export interface SecretCounts {
+  ready: Record<"ready" | "failing" | "unknown", number>;
+  sources: Record<string, number>;
+  namespaces: Record<string, number>;
+  rollouts: Record<string, number>;
+  providers: Record<string, number>;
+}
+
+// Live counts for the filter sidebar. Each group counts what the other filters leave,
+// so a box shows how many secrets it would give.
+export function secretCounts(items: SecretSummary[], filters: SecretFilters, provider = ""): SecretCounts {
+  const rest = (patch: Partial<SecretFilters>, skipProvider = false) =>
+    filterSecrets(items, { ...filters, ...patch }).filter((item) => skipProvider || !provider || item.sourceProvider === provider);
+  const tally = (list: SecretSummary[], by: (item: SecretSummary) => string) => {
+    const out: Record<string, number> = {};
+    for (const item of list) out[by(item)] = (out[by(item)] ?? 0) + 1;
+    return out;
+  };
+  const ready = { ready: 0, failing: 0, unknown: 0 };
+  for (const item of rest({ ready: "" })) ready[readyBucket(item.ready)] += 1;
+  return {
+    ready,
+    sources: tally(rest({ source: "" }), (item) => sourceId(sourceRefOf(item))),
+    namespaces: tally(rest({ namespace: "" }), (item) => item.namespace),
+    rollouts: tally(rest({ rollout: "" }), (item) => item.rollout),
+    providers: tally(rest({}, true), (item) => item.sourceProvider),
+  };
+}
+
 export interface SecretFacets {
   sources: Array<{ id: string; label: string }>;
   namespaces: string[];
@@ -191,7 +248,7 @@ export function buildOverview(sources: SourceSummary[], secrets: SecretSummary[]
     attention.push({
       tone: bucket === "failing" ? "failed" : "pending",
       title: `${secret.namespace}/${secret.name} ${bucket === "failing" ? "is not syncing" : "has not reported yet"}`,
-      detail: bucket === "failing" ? `${spaced(secret.reason || "Not ready")}. The Secret keeps its last value.` : "The controller has not written a status for it.",
+      detail: bucket === "failing" ? (secret.reason === "TargetNotOwned" ? "Target not owned. The target Secret already exists and Rotaseer does not manage it." : `${spaced(secret.reason || "Not ready")}. A new version will not reach the Secret.`) : "The controller has not written a status for it.",
       href: `#/secrets/${secret.namespace}/${secret.name}`,
     });
   }

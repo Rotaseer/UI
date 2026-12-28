@@ -1,17 +1,35 @@
-import { useContext, useMemo } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  GRADES, formatDay, formatTime, onRotation, readableTimes, readsAs, refName, rotationLabel,
+  GRADES, formatDay, formatTime, onRotation, readableTimes, readsAs, refName, rotationLabel, rotationRunning,
   statusLabel, stepLabel, verdictAnswer, verdictLabel, verdictTone,
 } from "./format";
 import { Id } from "./Id";
 import { ResourceMap } from "./ResourceMap";
 import { buildResourceMap, consumerAnchor } from "./mapData";
-import { convertCommands, shortVersion } from "./inventory";
+import { shortVersion } from "./inventory";
 import { secretHref, sourceHref } from "./route";
 import type { Binding, Credential, ObjectRef, Rotation, Settings } from "./types";
-import { Command, CopyButton, ProviderBadge } from "./ui";
-import { ActionButton, EditButton, RESTARTABLE, SessionContext, TrackContext } from "./actions";
+import { CopyButton, ProviderBadge } from "./ui";
+import { ActionButton, EditButton, RESTARTABLE, TrackContext } from "./actions";
+import { CliBlock } from "./actions/CliBlock";
+import { useActionMode } from "./actions/useActionMode";
+import { convertEsoCommand } from "./actions/commands";
+import { CredentialToolbar } from "./credential/CredentialToolbar";
+import { GitOpsBanner } from "./credential/GitOpsBanner";
+import { HistoryTab } from "./credential/HistoryTab";
+import { OLD_VERSION_PLACEHOLDER, RotateStepper, retireCommandFor } from "./credential/RotateStepper";
+import { heldVersion } from "./credential/stepModel";
+import { VersionStrip } from "./credential/VersionStrip";
+import "./credential/credential.css";
 import { OperationPanel, OperationsContext } from "./operation";
+import { KindIcon } from "./icons";
+import { NodeDrawer, type Selection } from "./NodeDrawer";
+import { credentialHealth, credentialPods, noConsumersText, podSummary, syncSummary } from "./pods";
+import { PodsView, podRowId } from "./resources/PodsView";
+import { StatusCard, StatusStrip } from "./ui/StatusStrip";
+import { Tabs, tabPanelProps } from "./ui/Tabs";
+
+type Tab = "pods" | "map" | "consumers" | "plan" | "verification" | "history";
 
 interface Props {
   credential: Credential;
@@ -19,6 +37,8 @@ interface Props {
   settings?: Settings;
   demo: boolean;
   now: Date;
+  // Reloads the credential. The Rotate panel calls it every 2 seconds while a rotation runs.
+  onRefresh?: () => void;
 }
 
 export function buildReceipt(credential: Credential, rotation: Rotation) {
@@ -34,7 +54,7 @@ export function buildReceipt(credential: Credential, rotation: Rotation) {
   };
 }
 
-function download(name: string, body: string) {
+function downloadFile(name: string, body: string) {
   const url = URL.createObjectURL(new Blob([body], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
@@ -43,34 +63,23 @@ function download(name: string, body: string) {
   URL.revokeObjectURL(url);
 }
 
-function scrollTo(id: string, focus = false) {
-  const target = document.getElementById(id);
-  if (!target) return;
-  target.scrollIntoView?.({ block: "start" });
-  if (focus) target.focus({ preventScroll: true });
-}
+export { OLD_VERSION_PLACEHOLDER, retireCommandFor, heldVersion };
 
-export const OLD_VERSION_PLACEHOLDER = "<old-version-id>";
-
-// Without AWS metadata the old version is unknown, so the placeholder stays for the human to fill in.
-export function retireCommandFor(command: string, oldVersion: string): string {
-  return oldVersion ? command.replace(OLD_VERSION_PLACEHOLDER, oldVersion) : command;
-}
-
-export function CredentialPage({ credential, rotation, settings, demo, now }: Props) {
+export function CredentialPage({ credential, rotation, settings, demo, now, onRefresh }: Props) {
   const { plan } = credential;
   const ops = useContext(OperationsContext);
+  const inherited = useContext(TrackContext);
+  const mode = useActionMode();
   const tone = verdictTone(plan.verdict);
   const consumers = credential.bindings.flatMap((binding) => binding.consumers.map((consumer) => ({ consumer, binding })));
-  const namespaces = new Set(credential.bindings.map((binding) => binding.externalSecret.namespace));
+  const namespaces = new Set(consumers.map(({ consumer, binding }) => consumer.workload.namespace ?? binding.externalSecret.namespace));
   const imported = credential.origin === "eso";
-  const me = useContext(SessionContext);
   const kinds = [...new Set(credential.bindings.map((binding) => binding.externalSecret.kind || "ExternalSecret"))];
   const syncedBy = kinds.map((kind) => {
     const count = credential.bindings.filter((binding) => (binding.externalSecret.kind || "ExternalSecret") === kind).length;
     return `${count} ${kind}${count === 1 ? "" : "s"}`;
   }).join(" and ") || "Nothing";
-  const migrate = imported ? convertCommands(credential) : [];
+  const convert = imported ? credential.bindings.flatMap((binding) => (binding.externalSecret.kind === "ExternalSecret" && binding.externalSecret.namespace ? [binding.externalSecret] : [])) : [];
   const notes = (plan.notes ?? []).filter((note) => !(imported && note.startsWith("Imported from External Secrets Operator")));
   const [sourceKind, ...sourceRest] = credential.key.storeRef.split("/");
   const sourceLink = sourceKind === "ClusterSecretSource" && sourceRest.length === 1 ? sourceHref({ kind: sourceKind, name: sourceRest[0] })
@@ -82,8 +91,47 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
   const map = useMemo(() => buildResourceMap(credential, rotation), [credential, rotation]);
   const anchored = new Set<string>();
   const receipt = rotation ? JSON.stringify(buildReceipt(credential, rotation), null, 2) : "";
+  const pods = useMemo(() => credentialPods(credential, rotation), [credential, rotation]);
+  const health = credentialHealth(credential, pods);
+  const sync = syncSummary(credential, rotation);
+  const podSum = podSummary(pods);
+  const running = !!rotation && rotationRunning(rotation.state);
+  const [tab, setTab] = useState<Tab>("pods");
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [rotateOpen, setRotateOpen] = useState(running);
+  const [refreshing, setRefreshing] = useState(false);
+  const rotateRef = useRef<HTMLDivElement>(null);
+  const shown = useRef(credential.id);
+  if (shown.current !== credential.id) {
+    shown.current = credential.id;
+    setTab("pods");
+    setSelection(null);
+    setRotateOpen(running);
+  }
+  useEffect(() => {
+    if (running) setRotateOpen(true);
+  }, [running]);
 
-  const steps = (
+  const openRotate = () => {
+    setRotateOpen(true);
+    window.setTimeout(() => {
+      const heading = rotateRef.current?.querySelector<HTMLElement>("h2");
+      heading?.setAttribute("tabindex", "-1");
+      heading?.focus();
+      rotateRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    }, 0);
+  };
+  const refresh = onRefresh && (() => {
+    setRefreshing(true);
+    onRefresh();
+    window.setTimeout(() => setRefreshing(false), 800);
+  });
+  const goTab = (next: Tab) => {
+    setTab(next);
+    window.setTimeout(() => document.getElementById(`tab-button-${next}`)?.focus(), 0);
+  };
+
+  const planList = (
     <>
       <ol className="steps">
       {plan.steps.map((step) => (
@@ -97,8 +145,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
             </h3>
             <p>{step.reason}</p>
             {step.automatic && <p className="auto-note">Run the command only if verification shows it did not restart.</p>}
-            {step.command ? <Command text={step.command} /> : <p className="sub">No exact command for this step. Use your provider tools.</p>}
-            {!demo && <StepAction kind={step.kind} target={step.target} />}
+            {step.command ? <CliBlock label={stepLabel(step.kind)} command={step.command} /> : <p className="sub">No exact command for this step. Use your provider tools.</p>}
           </div>
         </li>
       ))}
@@ -107,31 +154,37 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
     </>
   );
 
+  const tabs: Array<{ id: Tab; label: string; count?: number }> = [
+    { id: "pods", label: "Pods", count: pods.length },
+    { id: "map", label: "Tree" },
+    { id: "consumers", label: "Consumers", count: consumers.length },
+    { id: "plan", label: "Plan", count: plan.steps.length },
+    { id: "verification", label: "Verification" },
+    { id: "history", label: "History" },
+  ];
+  const select = (next: Selection) => setSelection((current) => (current?.id === next.id ? null : next));
+  const panel = (id: Tab) => tabPanelProps(id, tab);
+  const download = (name: string, text: string) => downloadFile(name, text);
+
   return (
-    <TrackContext.Provider value={demo ? null : ops?.start ?? null}>
-    <article className="credential">
-      <header className="answer" id="answer">
-        <p className="crumb"><a href="#/credentials">Credentials</a>{imported && <span className="origin-tag">Imported from ESO</span>}</p>
+    <TrackContext.Provider value={ops?.start ?? inherited}>
+    <article className={selection ? "credential app-view with-drawer" : "credential app-view"}>
+      <header className="answer app-head" id="answer">
         <div className="title-row">
-          <h1 tabIndex={-1}><code>{credential.displayName}</code></h1>
-          {!demo && <CredentialToolbar credential={credential} />}
+          <div className="app-title">
+            <span className="app-icon" aria-hidden="true"><KindIcon kind="store" /></span>
+            <h1 tabIndex={-1}><code>{credential.displayName}</code></h1>
+            <ProviderBadge provider={credential.key.provider} full />
+            {imported && <span className="origin-tag">Imported from ESO</span>}
+          </div>
+          <p className={`head-verdict tone-${tone}`}>
+            <span className="head-question">Can I rotate this now?</span>{" "}
+            <span className="head-answer">{verdictLabel(plan.verdict)}</span>
+          </p>
         </div>
-        {rotation ? (
-          <p className={`verdict-line tone-${rotationHeaderTone(rotation.state)}`}>
-            <span className="verdict-tag">{rotationLabel(rotation.state)}</span>
-            <span>
-              {adopted} of {rotation.consumers.length} {rotation.consumers.length === 1 ? "consumer runs" : "consumers run"} {rotation.newVersion ? <code>{shortVersion(rotation.newVersion)}</code> : "the new value"}. Started at {formatTime(rotation.t0, now)}.{" "}
-              <button className="link-button" onClick={() => scrollTo(rotation.retire.recommended ? "retire" : "verification")}>
-                {rotation.retire.recommended ? "Retire the old version" : "See verification"}
-              </button>
-            </span>
-          </p>
-        ) : (
-          <p className={`verdict-line tone-${tone}`}>
-            <span className="verdict-tag">{verdictLabel(plan.verdict)}</span>
-            <span>{verdictAnswer(plan)}</span>
-          </p>
-        )}
+        <CredentialToolbar credential={credential} rotation={rotation} onRotate={openRotate} onVerification={() => goTab("verification")} onRefresh={refresh}
+          refreshing={refreshing} receipt={receipt} onDownloadReceipt={() => rotation && download(`rotaseer-receipt-${rotation.id}.json`, receipt)} />
+        {mode.mode !== "live" && <p className="mode-caption" role="note">{mode.reason}. {mode.mode === "simulated" ? "The buttons run the full flow on demo data." : "Each button opens the command for your terminal."}</p>}
         <dl className="facts">
           <div><dt>Stale window</dt><dd>{plan.maxStaleWindow || "Not known"}</dd></div>
           <div><dt>Source</dt><dd><span className="source-cell"><ProviderBadge provider={credential.key.provider} />{sourceLink ? <a href={sourceLink}><Id text={credential.key.storeRef} /></a> : <Id text={credential.key.storeRef} />}</span>{(credential.key.location || credential.key.region) && <span className="sub"><Id text={credential.key.location || credential.key.region} />{credential.key.mount && <>, mount <code>{credential.key.mount}</code></>}</span>}</dd></div>
@@ -139,27 +192,82 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
           {credential.properties.length > 0 && <div><dt>Properties</dt><dd>{credential.properties.map((property) => <code key={property} className="ns">{property}</code>)}</dd></div>}
         </dl>
       </header>
-      {!demo && <OperationPanel credential={credential} />}
+
+      <GitOpsBanner credential={credential} />
+
+      <StatusStrip>
+        <StatusCard title="Health" {...health} />
+        <StatusCard title="Sync" {...sync} />
+        <StatusCard title="Pods" {...podSum} />
+        <div className="status-card status-verdict" role="listitem">
+          <span className="status-title">{rotation ? "Rotation" : "Verdict"}</span>
+          {rotation ? (
+            <p className={`verdict-line tone-${rotationHeaderTone(rotation.state)}`}>
+              <span className="verdict-tag">{rotationLabel(rotation.state)}</span>
+              <span>
+                {adopted} of {rotation.consumers.length} {rotation.consumers.length === 1 ? "consumer runs" : "consumers run"} {rotation.newVersion ? <code>{shortVersion(rotation.newVersion)}</code> : "the new value"}. Started at {formatTime(rotation.t0, now)}.{" "}
+                <button className="link-button" onClick={() => goTab("verification")}>
+                  {rotation.retire.recommended ? "Retire the old version" : "See verification"}
+                </button>
+              </span>
+            </p>
+          ) : (
+            <p className={`verdict-line tone-${tone}`}>
+              <span className="verdict-tag">{verdictLabel(plan.verdict)}</span>
+              <span>{verdictAnswer(plan)}</span>
+            </p>
+          )}
+        </div>
+      </StatusStrip>
+
+      <VersionStrip credential={credential} rotation={rotation} now={now} />
+      <OperationPanel credential={credential} overlaid={demo} />
+
+      {rotateOpen && (
+        <div ref={rotateRef} className="rotate-panel">
+          <RotateStepper credential={credential} rotation={rotation} now={now} onPoll={onRefresh} />
+          <button type="button" className="button small rotate-hide" onClick={() => setRotateOpen(false)}>Hide the steps</button>
+        </div>
+      )}
 
       {imported && (
         <aside className="callout callout-migrate" aria-labelledby="migrate-title">
           <h2 id="migrate-title">Migrate with rotaseer convert</h2>
           <p>External Secrets Operator syncs this credential today. Rotaseer only reads its objects. Convert them into a SecretSource and SyncedSecrets, check the output, then apply it and remove the ESO objects.</p>
-          {migrate.map((command) => <Command key={command} text={command} />)}
+          {convert.map((ref) => <CliBlock key={refName(ref)} label={`Convert ${ref.name}`} command={convertEsoCommand(ref.namespace ?? "", ref.name).command} />)}
           <p className="sub">Add <code>--strict</code> to fail on any field it cannot convert. See the <a href="#/cli">CLI page</a> for a sample.</p>
         </aside>
       )}
 
-      <section id="map" aria-labelledby="map-title">
-        <h2 id="map-title">Resource map</h2>
-        <p className="lede">From the provider key to each workload that reads it. Select a workload for details.</p>
-        <ResourceMap map={map} now={now} onSelect={(anchor) => scrollTo(anchor, true)} />
-      </section>
+      <Tabs tabs={tabs} value={tab} onChange={setTab} label="Views" />
 
+      <div {...panel("pods")}>
+        <section id="pods" aria-labelledby="pods-title">
+          <div className="section-head">
+            <h2 id="pods-title">Pods</h2>
+            <p className="lede">{podSum.label}. {podSum.detail}.</p>
+          </div>
+          <PodsView credential={credential} rotation={rotation} now={now} selected={selection?.id} onOpenPod={(row) => select({ id: podRowId(row), kind: "pod", target: { binding: credential.bindings.indexOf(row.binding), workload: row.workload, pod: row.pod } })} />
+        </section>
+      </div>
+
+      <div {...panel("map")}>
+        <section id="map" aria-labelledby="map-title">
+          <div className="section-head">
+            <h2 id="map-title">Resource tree</h2>
+            <p className="lede">From the remote key to every pod that reads it. Select a node for details.</p>
+          </div>
+          <ResourceMap map={map} now={now} selected={selection?.id} onSelect={(node) => select({ id: node.id, kind: node.kind, target: node.target })} />
+        </section>
+      </div>
+
+      <div {...panel("consumers")}>
       <section id="consumers" aria-labelledby="consumers-title">
-        <h2 id="consumers-title">Consumers</h2>
-        <p className="lede">{consumers.length} {consumers.length === 1 ? "workload reads" : "workloads read"} this value in {namespaces.size} {namespaces.size === 1 ? "namespace" : "namespaces"}.</p>
-        {consumers.length === 0 ? <p className="empty">No workload in scope reads this value.</p> : (
+        <div className="section-head">
+          <h2 id="consumers-title">Consumers</h2>
+          <p className="lede">{consumers.length} {consumers.length === 1 ? "workload reads" : "workloads read"} this value in {namespaces.size} {namespaces.size === 1 ? "namespace" : "namespaces"}.</p>
+        </div>
+        {consumers.length === 0 ? <p className="empty">{noConsumersText(credential)}</p> : (
           <ul className="consumers">
             {consumers.map(({ consumer, binding }) => {
               const effect = onRotation(consumer, binding.rollout);
@@ -193,18 +301,22 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
           <p className="warning-line">Written by {credential.producers.map((producer) => <code key={refName(producer)}>{refName(producer)}</code>)}. A manual change in the store will be overwritten.</p>
         )}
       </section>
+      </div>
 
+      <div {...panel("plan")}>
       <section id="plan" aria-labelledby="plan-title">
-        <h2 id="plan-title">Rotation plan</h2>
-        {rotation ? <details className="plan-fold"><summary>Show the {plan.steps.length} steps</summary>{steps}</details> : <>
-          <p className="lede">{me.actions ? "Run the steps in order. A button runs its step as you, after a dry run and your confirm." : "Run the steps in order. Rotaseer shows the commands and does not run them."}</p>
-          {steps}
-        </>}
+        <div className="section-head">
+          <h2 id="plan-title">Rotation plan</h2>
+        </div>
+        <p className="lede">{!rotation ? "Run the steps in order." : running ? "The rotation is running. These are the steps it follows." : "The last rotation is verified. These are the steps it followed."} <button type="button" className="link-button" onClick={openRotate}>Open the guided steps</button></p>
+        {planList}
       </section>
+      </div>
 
+      <div {...panel("verification")}>
       {rotation ? (
         <>
-          <section id="verification" aria-labelledby="verification-title">
+          <section id="verification" aria-labelledby="verification-title" className="sub-panel">
             <h2 id="verification-title">Verification</h2>
             <p className="lede">
               {rotation.newVersion
@@ -239,12 +351,12 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
             </dl>
           </section>
 
-          <section id="retire" aria-labelledby="retire-title">
+          <section id="retire" aria-labelledby="retire-title" className="sub-panel">
             <h2 id="retire-title">Retire</h2>
             {rotation.retire.recommended ? (
               <>
                 <p className="retire-yes"><strong>Retire recommended.</strong> Every consumer adopted with grade B or better and the soak time passed.{rotation.oldVersion && <> Version <code>{shortVersion(rotation.oldVersion)}</code> can go.</>}</p>
-                {retireCommand && <Command text={retireCommand} />}
+                {retireCommand && <CliBlock label="Retire" command={retireCommand} why="This disables the old version. It does not delete it, so you can undo it." />}
                 {retireCommand.includes(OLD_VERSION_PLACEHOLDER) && <p className="sub">Replace {OLD_VERSION_PLACEHOLDER} with the previous version id from the provider.</p>}
               </>
             ) : (
@@ -259,7 +371,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
             </ul>
           </section>
 
-          <section id="receipt" aria-labelledby="receipt-title">
+          <section id="receipt" aria-labelledby="receipt-title" className="sub-panel">
             <h2 id="receipt-title">Receipt</h2>
             <p className="receipt-summary">{readableTimes(rotation.summary, now)}</p>
             <div className="receipt-actions">
@@ -270,13 +382,20 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
             <pre className="receipt" tabIndex={0} aria-label="Receipt JSON"><code>{receipt}</code></pre>
           </section>
         </>
-      ) : !demo ? (
-        <section id="verification" aria-labelledby="verification-title">
+      ) : (
+        <section id="verification" aria-labelledby="verification-title" className="sub-panel">
           <h2 id="verification-title">Verification</h2>
           <p className="lede">{imported ? "No rotation seen yet. Tracking starts when ESO reports an Updated event for one of these ExternalSecrets." : "No rotation seen yet. Tracking starts when a SyncedSecret syncs a new provider version."}</p>
           {settings?.verification?.message && <p className="notes">{settings.verification.message}</p>}
         </section>
-      ) : null}
+      )}
+      </div>
+
+      <div {...panel("history")}>
+        <HistoryTab credential={credential} rotation={rotation} now={now} />
+      </div>
+
+      {selection && <NodeDrawer selection={selection} credential={credential} rotation={rotation} demo={demo} now={now} onClose={() => setSelection(null)} onShowPods={() => { setTab("pods"); }} />}
     </article>
     </TrackContext.Provider>
   );
@@ -288,13 +407,6 @@ function bindingProblems(binding: Binding): string[] {
   if (binding.versionPin) problems.push(`Pinned to version ${binding.versionPin}, so it will not pick up a new value.`);
   if (binding.refreshPolicy === "CreatedOnce") problems.push("Refresh policy CreatedOnce never syncs again.");
   return problems;
-}
-
-// The version a binding holds, taken from the rotation when one is in progress.
-export function heldVersion(binding: Binding, rotation: Rotation | null): { version?: string; at?: string } {
-  const proof = rotation?.bindings.find((item) => refName(item.externalSecret) === refName(binding.externalSecret));
-  if (proof?.version) return { version: proof.version, at: proof.status === "updated" ? proof.updatedAt : binding.syncedAt };
-  return { version: binding.syncedVersion, at: binding.syncedAt };
 }
 
 /**
@@ -315,34 +427,6 @@ export function StepAction({ kind, target }: { kind: string; target: ObjectRef }
     return <EditButton kind={target.kind} namespace={namespace} name={target.name} />;
   }
   return null;
-}
-
-// Cluster actions for the whole credential, like the sync and restart buttons of a GitOps tool.
-function CredentialToolbar({ credential }: { credential: Credential }) {
-  const me = useContext(SessionContext);
-  if (!me.actions) return null;
-  const syncable = credential.bindings.filter((binding) => binding.externalSecret.namespace && (binding.externalSecret.kind === "SyncedSecret" || binding.externalSecret.kind === "ExternalSecret" || !binding.externalSecret.kind));
-  const workloads = new Map<string, ObjectRef>();
-  for (const binding of credential.bindings) {
-    for (const consumer of binding.consumers) {
-      if (consumer.workload.namespace && RESTARTABLE.includes(consumer.workload.kind)) workloads.set(refName(consumer.workload), consumer.workload);
-    }
-  }
-  const many = syncable.length > 1;
-  return (
-    <div className="toolbar" role="toolbar" aria-label="Actions">
-      {syncable.slice(0, 3).map((binding) => {
-        const ref = binding.externalSecret;
-        return <ActionButton key={`sync-${refName(ref)}`} label={many ? `Sync ${refName(ref)}` : "Sync"} request={{ action: "sync", kind: ref.kind || "ExternalSecret", namespace: ref.namespace ?? "", name: ref.name }} />;
-      })}
-      {[...workloads.values()].slice(0, 3).map((workload) => (
-        <ActionButton key={`restart-${refName(workload)}`} label={`Restart ${workload.name}`} request={{ action: "restart", kind: workload.kind, namespace: workload.namespace ?? "", name: workload.name }} />
-      ))}
-      {syncable.length === 1 && syncable[0].externalSecret.kind === "SyncedSecret" && (
-        <EditButton kind="SyncedSecret" namespace={syncable[0].externalSecret.namespace} name={syncable[0].externalSecret.name} />
-      )}
-    </div>
-  );
 }
 
 function rotationHeaderTone(state: string): string {

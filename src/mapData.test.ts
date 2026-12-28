@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import rawFixture from "./demo/fixture.json";
-import { buildResourceMap, childrenOf, consumerAnchor } from "./mapData";
-import type { Binding, Consumer, Credential, Fixture } from "./types";
+import { withStoryPods } from "./demo";
+import { NO_FILTER, PODS_SHOWN, buildResourceMap, childrenOf, consumerAnchor, kindsIn, matchNodes } from "./mapData";
+import type { Binding, Consumer, Credential, Fixture, Pod } from "./types";
 
 const fixture = rawFixture as unknown as Fixture;
 const STORY = "jywg7ybosv6rcfhh";
 const story = fixture.details[STORY];
+// The layout tests use the story credential without pods; the pod tests below add them back.
+const bare: Credential = { ...story, bindings: story.bindings.map((item) => ({ ...item, consumers: item.consumers.map(({ pods: _pods, ...rest }) => rest) })) };
 const step = (index: number) => fixture.story[index].rotation;
 const OLD = "2c81e5f0-9a3b-4d27-8c64-1e0f7b9d2a55";
 
@@ -18,11 +21,11 @@ const binding = (name: string, consumers: Consumer[], patch: Partial<Binding> = 
   refreshInterval: "1h", syncState: "healthy", consumers, ...patch,
 });
 
-const credential = (bindings: Binding[]): Credential => ({ ...story, bindings });
+const credential = (bindings: Binding[]): Credential => ({ ...bare, bindings });
 
 describe("resource map builder", () => {
   it("lays out the remote key, SyncedSecrets, Secrets and workloads, all idle before a rotation", () => {
-    const map = buildResourceMap(story, null);
+    const map = buildResourceMap(bare, null);
     expect(map.columns).toBe(4);
     expect(map.rows).toBe(2);
     expect(map.nodes.map((node) => node.kind)).toEqual(["store", "external", "secret", "workload", "external", "secret", "workload"]);
@@ -38,14 +41,14 @@ describe("resource map builder", () => {
   });
 
   it("links each workload to its consumer row", () => {
-    const map = buildResourceMap(story, null);
+    const map = buildResourceMap(bare, null);
     const worker = map.nodes.find((node) => node.name === "invoice-worker")!;
     expect(worker.anchor).toBe(consumerAnchor(story.bindings[0], story.bindings[0].consumers[0].workload));
     expect(map.nodes.filter((node) => node.anchor).map((node) => node.kind)).toEqual(["workload", "workload"]);
   });
 
   it("shows the new version while every Secret still holds the old one", () => {
-    const map = buildResourceMap(story, step(1));
+    const map = buildResourceMap(bare, step(1));
     expect(map.nodes[0]).toMatchObject({ chip: "New version 7f3c9a2e", tone: "ok", at: step(1)!.t0 });
     expect(map.nodes.filter((node) => node.kind === "external").every((node) => node.tone === "pending")).toBe(true);
     expect(map.nodes.filter((node) => node.kind === "secret").map((node) => [node.chip, node.tone])).toEqual([
@@ -55,7 +58,7 @@ describe("resource map builder", () => {
   });
 
   it("grades each workload during verification", () => {
-    const map = buildResourceMap(story, step(2));
+    const map = buildResourceMap(bare, step(2));
     const node = (name: string) => map.nodes.find((item) => item.name === name)!;
     expect(node("checkout-api")).toMatchObject({ tone: "ok", grade: "A", chip: "Adopted" });
     expect(node("invoice-worker")).toMatchObject({ tone: "pending", grade: "D", chip: "Waiting for restart" });
@@ -67,8 +70,8 @@ describe("resource map builder", () => {
   });
 
   it("marks every edge adopted and the key ready to retire at the end", () => {
-    expect(buildResourceMap(story, step(3)).edges.every((edge) => edge.tone === "ok")).toBe(true);
-    expect(buildResourceMap(story, step(4)).nodes[0]).toMatchObject({ chip: "Old version can retire", tone: "ok" });
+    expect(buildResourceMap(bare, step(3)).edges.every((edge) => edge.tone === "ok")).toBe(true);
+    expect(buildResourceMap(bare, step(4)).nodes[0]).toMatchObject({ chip: "Old version can retire", tone: "ok" });
   });
 
   it("shows a failing sync with its reason", () => {
@@ -140,8 +143,87 @@ describe("resource map builder", () => {
   });
 
   it("never puts a value in the map", () => {
-    const text = JSON.stringify([0, 1, 2, 3, 4].map((index) => buildResourceMap(story, step(index))));
+    const text = JSON.stringify([0, 1, 2, 3, 4].map((index) => buildResourceMap(bare, step(index))));
     expect(text).not.toContain("demo-password");
     expect(text).toContain(OLD.slice(0, 8));
+  });
+
+  it("draws each pod after its workload, with health and whether it holds the current value", () => {
+    const map = buildResourceMap(story, null);
+    expect(map.columns).toBe(5);
+    const pods = map.nodes.filter((node) => node.kind === "pod");
+    expect(pods.length).toBeGreaterThan(0);
+    expect(pods.every((node) => node.column === 4 && node.parent?.startsWith("wl:") && node.target?.pod)).toBe(true);
+    const worker = map.nodes.find((node) => node.name === "invoice-worker")!;
+    expect(worker.span).toBe(childrenOf(map, worker.id).length);
+    expect(pods[0].chip).toBe("Running, current value");
+  });
+
+  it("marks pods that started before the update as holding an older value, until the story rolls them", () => {
+    const sync = step(2);
+    const before = buildResourceMap(story, sync).nodes.filter((node) => node.kind === "pod" && node.id.includes("invoice-worker"));
+    expect(before.every((node) => node.tone === "pending" && node.chip === "Running, older value")).toBe(true);
+    const after = buildResourceMap(withStoryPods(story, step(3)), step(3)).nodes.filter((node) => node.kind === "pod");
+    expect(after.every((node) => node.tone === "ok")).toBe(true);
+  });
+
+  it("folds pods past the limit into one node", () => {
+    const pods: Pod[] = Array.from({ length: 9 }, (_, i) => ({ name: `api-${i}`, phase: "Running", ready: true, restarts: 0 }));
+    const map = buildResourceMap(credential([binding("db", [consumer("api", { pods })])]), null);
+    const shown = map.nodes.filter((node) => node.kind === "pod");
+    expect(shown).toHaveLength(PODS_SHOWN - 1);
+    expect(map.nodes.find((node) => node.kind === "more")).toMatchObject({ name: "6 more" });
+    expect(map.rows).toBe(PODS_SHOWN);
+  });
+
+  it("marks a crashing pod as failed", () => {
+    const pods: Pod[] = [{ name: "api-0", phase: "Running", ready: false, reason: "CrashLoopBackOff", restarts: 7 }];
+    const node = buildResourceMap(credential([binding("db", [consumer("api", { pods })])]), null).nodes.find((item) => item.kind === "pod")!;
+    expect(node).toMatchObject({ tone: "failed", chip: "CrashLoopBackOff", meta: "7 restarts" });
+  });
+});
+
+describe("node versions and filters", () => {
+  const pods = (patch: Partial<Pod>): Pod => ({ name: "api-1", phase: "Running", ready: true, restarts: 0, startedAt: "2026-11-02T10:00:00Z", ...patch });
+  const withPods = () => buildResourceMap(credential([
+    binding("db", [consumer("api", { pods: [pods({}), pods({ name: "api-2", ready: false, reason: "CrashLoopBackOff", phase: "Running" })] })], { syncedVersion: "abcdef123456", syncedAt: "2026-11-02T09:00:00Z" }),
+    binding("cache", [consumer("worker")]),
+  ]), null);
+
+  it("puts the held version and its time on the SyncedSecret and Secret nodes, and the start time on pods", () => {
+    const map = withPods();
+    expect(map.nodes.find((node) => node.id === "es:team/db")).toMatchObject({ version: "abcdef123456", since: "2026-11-02T09:00:00Z" });
+    expect(map.nodes.find((node) => node.id === "secret:team/db")).toMatchObject({ version: "abcdef123456", since: "2026-11-02T09:00:00Z" });
+    expect(map.nodes.filter((node) => node.kind === "pod").map((node) => node.since)).toEqual(["2026-11-02T10:00:00Z", "2026-11-02T10:00:00Z"]);
+  });
+
+  it("keeps every node when no filter is set", () => {
+    const map = withPods();
+    const match = matchNodes(map, NO_FILTER);
+    expect(match.active).toBe(false);
+    expect(match.matches.size).toBe(map.nodes.length);
+  });
+
+  it("matches by name and keeps the ancestors as the path", () => {
+    const map = withPods();
+    const match = matchNodes(map, { ...NO_FILTER, query: "worker" });
+    expect(match.active).toBe(true);
+    expect([...match.matches].every((id) => id.includes("worker"))).toBe(true);
+    expect(match.path.has("store")).toBe(true);
+    expect(match.path.has("es:team/cache")).toBe(true);
+    expect(match.path.has("es:team/db")).toBe(false);
+  });
+
+  it("shows only failing nodes", () => {
+    const map = withPods();
+    const match = matchNodes(map, { ...NO_FILTER, onlyFailing: true });
+    expect([...match.matches].map((id) => map.nodes.find((node) => node.id === id)!.name)).toEqual(["api-2"]);
+    expect(match.path.has("wl:team/db:Deployment/team/api")).toBe(true);
+  });
+
+  it("filters by kind and lists the kinds that exist", () => {
+    const map = withPods();
+    expect([...matchNodes(map, { ...NO_FILTER, kind: "secret" }).matches]).toHaveLength(2);
+    expect(kindsIn(map).map((item) => item.kind)).toEqual(["store", "external", "secret", "workload", "pod"]);
   });
 });

@@ -1,5 +1,6 @@
-import type { CredentialSummary, Fixture, SecretSummary } from "./types";
+import type { Credential, CredentialSummary, Fixture, Rotation, SecretSummary } from "./types";
 import rawFixture from "./demo/fixture.json";
+import { freshPodName } from "./demo/simulate";
 
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
 const MINUTE = 60_000;
@@ -48,4 +49,28 @@ export function withStorySecrets(items: SecretSummary[], stepSecrets: SecretSumm
   if (!stepSecrets?.length) return items;
   const byName = new Map(stepSecrets.map((item) => [`${item.namespace}/${item.name}`, item]));
   return items.map((item) => byName.get(`${item.namespace}/${item.name}`) ?? item);
+}
+
+// The demo pods are a fixed snapshot. After a consumer adopts the new value in the story,
+// its pods are replaced by new ones that started at the adoption time, as a rollout would.
+export function withStoryPods(credential: Credential, rotation: Rotation | null): Credential {
+  if (!rotation) return credential;
+  const adopted = new Map(rotation.consumers
+    .filter((proof) => proof.status === "adopted" && proof.adoptedAt)
+    .map((proof) => [`${proof.workload.kind}/${proof.workload.namespace ?? ""}/${proof.workload.name}`, proof.adoptedAt!]));
+  if (adopted.size === 0) return credential;
+  return {
+    ...credential,
+    bindings: credential.bindings.map((binding) => ({
+      ...binding,
+      consumers: binding.consumers.map((consumer) => {
+        const at = adopted.get(`${consumer.workload.kind}/${consumer.workload.namespace ?? ""}/${consumer.workload.name}`);
+        if (!at || !consumer.pods) return consumer;
+        return {
+          ...consumer,
+          pods: consumer.pods.map((pod) => ({ ...pod, name: freshPodName(pod.name, consumer.workload.name, at), startedAt: at, restarts: 0 })),
+        };
+      }),
+    })),
+  };
 }

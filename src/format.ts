@@ -122,6 +122,11 @@ const shortStates: Record<string, string> = {
   STALLED: "Stalled",
 };
 
+// True while a rotation still waits on a sync or on consumers. Verified and retire ready are finished.
+export function rotationRunning(state: string): boolean {
+  return !["VERIFIED", "RETIRE_READY"].includes(state);
+}
+
 // A short status label for a rotation, for the page header.
 export function rotationLabel(state: string): string {
   return shortStates[state] ?? sentenceCase(state.toLowerCase().replaceAll("_", " "));

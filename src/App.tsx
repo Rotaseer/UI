@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { SessionChip, SessionContext, useMe } from "./actions";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { SessionContext, useMe } from "./actions";
 import {
   DEMO_MODE, fetchCredential, fetchInventory, fetchSecretDetail, fetchSettings,
   type CredentialDetail, type Inventory, type SecretDetail as SecretDetailData,
@@ -7,19 +7,28 @@ import {
 import { CliPage } from "./CliPage";
 import { CredentialList } from "./CredentialList";
 import { CredentialPage } from "./CredentialPage";
-import { clampStep, loadFixture, withStorySecrets, withStoryState } from "./demo";
+import { clampStep, loadFixture, withStoryPods, withStorySecrets, withStoryState } from "./demo";
+import { DemoActionProvider } from "./demo/DemoActions";
 import rawFixture from "./demo/fixture.json";
-import { bindingsOfSecret, findSource } from "./inventory";
+import { bindingsOfSecret, findSource, readyBucket } from "./inventory";
 import { Icon } from "./icons";
-import { OperationsContext, useOperationsState } from "./operation";
+import { applyOperations, applySecretOperations, settled } from "./demo/overlay";
+import { OperationNotices, OperationsContext, useOperationsState } from "./operation";
 import { LogoMark } from "./Logo";
+import { NotFound } from "./ui/NotFound";
 import { OverviewPage } from "./OverviewPage";
 import { credentialHref, parseRoute, routeKey, section, type Page, type Route } from "./route";
 import { ScopePage } from "./ScopePage";
 import { SecretDetail, SecretsPage } from "./SecretsPage";
 import { SourceDetail, SourcesPage } from "./SourcesPage";
 import { StoryBar } from "./StoryBar";
-import type { CliSample, Fixture, Settings } from "./types";
+import { podFactsById } from "./pages/overview/attention";
+import { AppBar, type Density } from "./shell/AppBar";
+import { ShortcutSheet } from "./shell/ShortcutSheet";
+import { focusSearch, useShortcuts } from "./shell/shortcuts";
+import { useCredentialDetails } from "./shell/useCredentialDetails";
+import "./shell/shell.css";
+import type { CliSample, Credential, Fixture, Settings } from "./types";
 
 function useRoute(): Route {
   const [hash, setHash] = useState(window.location.hash);
@@ -31,11 +40,31 @@ function useRoute(): Route {
   return parseRoute(hash);
 }
 
+const NO_HISTORY: never[] = [];
+
+// The demo replays confirmed operations on its data. This is the clock for it, and it stops once they settle.
+function useDemoClock(active: boolean, history: Array<{ startedAt: string }>): number {
+  const [now, setNow] = useState(() => Date.now());
+  const running = active && history.length > 0 && !settled(history as Parameters<typeof settled>[0], now);
+  useEffect(() => {
+    setNow(Date.now());
+    if (!running) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [running, history.length]);
+  return now;
+}
+
+const INVENTORY_PAGES: Page[] = ["overview", "sources", "source", "secrets", "credentials"];
+
 const REFRESH_MS = 30_000;
+
+// The text of an API 404.
+const NOT_IN_SNAPSHOT = /not in the current snapshot/i;
 
 // Loads data for a key and reloads it on an interval, keeping the last good data meanwhile.
 function useLive<T>(load: ((signal: AbortSignal) => Promise<T>) | null, key: string) {
-  const [state, setState] = useState<{ key: string; data?: T; error?: string }>({ key });
+  const [state, setState] = useState<{ key: string; data?: T; error?: string; at?: number }>({ key });
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!load) return;
@@ -51,7 +80,7 @@ function useLive<T>(load: ((signal: AbortSignal) => Promise<T>) | null, key: str
     if (!load) return;
     const controller = new AbortController();
     load(controller.signal)
-      .then((data) => setState({ key, data }))
+      .then((data) => setState({ key, data, at: Date.now() }))
       .catch((reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError") return;
         const error = reason instanceof Error ? reason.message : "The API could not be reached.";
@@ -62,19 +91,43 @@ function useLive<T>(load: ((signal: AbortSignal) => Promise<T>) | null, key: str
   return state.key === key ? state : { key };
 }
 
-const INVENTORY_PAGES: Page[] = ["overview", "sources", "source", "secrets", "credentials"];
-
-export const NAV: Array<{ page: Page; href: string; label: string }> = [
+export const NAV: Array<{ page: Exclude<Page, "notfound">; href: string; label: string }> = [
   { page: "overview", href: "#/", label: "Overview" },
-  { page: "sources", href: "#/sources", label: "Sources" },
-  { page: "secrets", href: "#/secrets", label: "Secrets" },
   { page: "credentials", href: "#/credentials", label: "Credentials" },
+  { page: "secrets", href: "#/secrets", label: "Secrets" },
+  { page: "sources", href: "#/sources", label: "Sources" },
+  { page: "scope", href: "#/scope", label: "Scope" },
   { page: "cli", href: "#/cli", label: "CLI" },
-  { page: "scope", href: "#/scope", label: "Scope and access" },
 ];
 
-// The CLI sample is static, so the live dashboard shows it too.
+// The CLI sample is static example text, so the live dashboard shows it too and says so.
 const CLI_SAMPLE = (rawFixture as unknown as Fixture).cli as CliSample;
+const ExampleCliPage: ComponentType<{ sample: CliSample; example?: boolean }> = CliPage;
+
+interface NavBadge { count: number; failing: boolean }
+
+// What each nav item shows next to its label, taken from the inventory that is already loaded.
+export function navBadges(data: Inventory | undefined): Partial<Record<Page, NavBadge>> {
+  if (!data) return {};
+  return {
+    sources: { count: data.sources.length, failing: data.sources.some((item) => item.ready === "False") },
+    secrets: { count: data.secrets.length, failing: data.secrets.some((item) => readyBucket(item.ready) === "failing") },
+    credentials: { count: data.credentials.length, failing: data.credentials.some((item) => item.verdict === "BLOCKED") },
+  };
+}
+
+interface Crumb { label: string; href?: string }
+
+export function crumbsFor(route: Route, credentialName?: string): Crumb[] {
+  const nav = (page: Page) => NAV.find((item) => item.page === page)!;
+  switch (route.page) {
+    case "source": return [{ label: "Sources", href: nav("sources").href }, { label: route.namespace ? `${route.namespace}/${route.name}` : route.name }];
+    case "secret": return [{ label: "Secrets", href: nav("secrets").href }, { label: `${route.namespace}/${route.name}` }];
+    case "credential": return [{ label: "Credentials", href: nav("credentials").href }, { label: credentialName ?? route.id }];
+    case "notfound": return [{ label: "Not found" }];
+    default: return [{ label: nav(route.page).label }];
+  }
+}
 
 const SIDEBAR_KEY = "rotaseer.sidebar";
 
@@ -89,14 +142,42 @@ function useCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
+const DENSITY_KEY = "rotaseer.density";
+
+function useDensity(): [Density, (value: Density) => void] {
+  const [density, setDensity] = useState<Density>(() => {
+    try { return window.localStorage.getItem(DENSITY_KEY) === "compact" ? "compact" : "comfortable"; } catch { return "comfortable"; }
+  });
+  const change = (value: Density) => {
+    setDensity(value);
+    try { window.localStorage.setItem(DENSITY_KEY, value); } catch { /* storage off */ }
+  };
+  return [density, change];
+}
+
+function LiveSession({ children }: { children: ReactNode }) {
+  const me = useMe(true);
+  return <SessionContext.Provider value={me}>{children}</SessionContext.Provider>;
+}
+
+// The demo build runs every button on the demo data. The live build asks the server who you are.
 export default function App() {
-  const [collapsed, toggleSidebar] = useCollapsed();
   const operations = useOperationsState();
+  const session = (children: ReactNode) => (DEMO_MODE ? <DemoActionProvider>{children}</DemoActionProvider> : <LiveSession>{children}</LiveSession>);
+  return <OperationsContext.Provider value={operations}>{session(<Shell />)}</OperationsContext.Provider>;
+}
+
+function Shell() {
+  const [collapsed, toggleSidebar] = useCollapsed();
+  const [density, setDensity] = useDensity();
+  const [sheet, setSheet] = useState(false);
   const route = useRoute();
-  const me = useMe(!DEMO_MODE);
   const fixture = useMemo<Fixture | null>(() => (DEMO_MODE ? loadFixture() : null), []);
   const [step, setStep] = useState(0);
   const fromStory = useRef(false);
+
+  const goTo = useCallback((hash: string) => { window.location.hash = hash; }, []);
+  useShortcuts({ go: goTo, help: () => setSheet(true), search: () => { focusSearch(); } });
 
   const key = routeKey(route);
   useEffect(() => {
@@ -125,6 +206,19 @@ export default function App() {
   const detail = useLive<CredentialDetail>(fixture || route.page !== "credential" ? null : (signal) => fetchCredential(route.id, signal), key);
   const secretDetail = useLive<SecretDetailData>(fixture || route.page !== "secret" ? null : (signal) => fetchSecretDetail(route.namespace, route.name, signal), key);
 
+  const operations = useContext(OperationsContext);
+  const history = operations?.history ?? NO_HISTORY;
+  const clock = useDemoClock(!!fixture, history);
+  const wantsDetails = !fixture && (route.page === "overview" || route.page === "credentials");
+  const liveDetails = useCredentialDetails(inventory.data?.credentials, wantsDetails, inventory.at);
+  const demoDetails = useMemo(
+    () => (fixture ? Object.fromEntries(Object.entries(fixture.details).map(([id, credential]) => [id, history.length ? applyOperations(credential, history, clock) : credential])) : undefined),
+    [fixture, history, clock],
+  );
+  const details: Record<string, Credential> | undefined = fixture ? demoDetails : liveDetails.details;
+  // Pod counts are only shown once every detail is in, so a tile never counts half the pods.
+  const facts = useMemo(() => (fixture || liveDetails.complete ? podFactsById(details ?? {}) : undefined), [fixture, liveDetails.complete, details]);
+
   const story = fixture?.story[step];
   const now = story ? new Date(story.at) : new Date();
   const currentSettings = fixture?.settings ?? settings.data;
@@ -132,7 +226,7 @@ export default function App() {
   const data: Inventory | undefined = fixture
     ? {
       sources: fixture.sources,
-      secrets: withStorySecrets(fixture.secrets, story?.secrets),
+      secrets: applySecretOperations(withStorySecrets(fixture.secrets, story?.secrets), history, clock),
       credentials: withStoryState(fixture.credentials, story?.credentialId, story?.rotation?.state),
     }
     : inventory.data;
@@ -141,7 +235,7 @@ export default function App() {
   let content: ReactNode;
   switch (route.page) {
     case "overview":
-      content = data ? <OverviewPage {...data} settings={currentSettings} now={now} /> : waiting;
+      content = data ? <OverviewPage {...data} settings={currentSettings} now={now} details={details} facts={facts} /> : waiting;
       break;
     case "sources":
       content = data ? <SourcesPage sources={data.sources} namespaces={currentSettings?.namespaces} /> : waiting;
@@ -150,7 +244,7 @@ export default function App() {
       const source = data && findSource(data.sources, route);
       content = !data ? waiting : source
         ? <SourceDetail source={source} secrets={data.secrets} credentials={data.credentials} now={now} />
-        : <Status error="This source is not in the current snapshot." />;
+        : <NotFound what="source" detail={route.namespace ? `${route.kind}/${route.namespace}/${route.name}` : `${route.kind}/${route.name}`} to={{ href: "#/sources", label: "Back to Sources" }} />;
       break;
     }
     case "secrets":
@@ -164,22 +258,29 @@ export default function App() {
       } else shown = secretDetail.data;
       content = shown
         ? <SecretDetail {...shown} now={now} />
-        : <Status error={fixture ? "This SyncedSecret is not in the demo data." : secretDetail.error} />;
+        : fixture || (secretDetail.error && NOT_IN_SNAPSHOT.test(secretDetail.error))
+          ? <NotFound what="SyncedSecret" detail={`${route.namespace}/${route.name}`} to={{ href: "#/secrets", label: "Back to Secrets" }} />
+          : <Status error={secretDetail.error} />;
       break;
     }
     case "credentials":
-      content = data ? <CredentialList items={data.credentials} /> : waiting;
+      content = data ? <CredentialList key={key} items={data.credentials} details={details} facts={facts} initialFilters={{ verdict: route.verdict ?? "", state: route.state ?? "", pods: route.pods ?? "" }} /> : waiting;
       break;
     case "credential": {
-      const credential = fixture ? fixture.details[route.id] : detail.data?.credential;
       const rotation = fixture ? (story && story.credentialId === route.id ? story.rotation : null) : detail.data?.rotation ?? null;
+      const credential = fixture ? fixture.details[route.id] && applyOperations(withStoryPods(fixture.details[route.id], rotation), history, clock, rotation) : detail.data?.credential;
       content = credential
         ? <CredentialPage credential={credential} rotation={rotation} settings={currentSettings} demo={DEMO_MODE} now={now} />
-        : <Status error={fixture ? "This credential is not in the demo data." : detail.error} />;
+        : fixture || (detail.error && NOT_IN_SNAPSHOT.test(detail.error))
+          ? <NotFound what="credential" detail={route.id} to={{ href: "#/credentials", label: "Back to Credentials" }} />
+          : <Status error={detail.error} />;
       break;
     }
+    case "notfound":
+      content = <NotFound what="page" detail={route.hash} />;
+      break;
     case "cli":
-      content = <CliPage sample={CLI_SAMPLE} />;
+      content = <ExampleCliPage sample={CLI_SAMPLE} example />;
       break;
     case "scope":
       content = currentSettings ? <ScopePage settings={currentSettings} /> : <Status error={settings.error} />;
@@ -187,32 +288,47 @@ export default function App() {
   }
 
   const current = section(route.page);
+  const badges = navBadges(data);
+  const credentialName = route.page === "credential" ? (fixture ? fixture.details[route.id]?.displayName : detail.data?.credential.displayName) : undefined;
+  const crumbs = crumbsFor(route, credentialName);
+  const refreshedAt = Math.max(0, ...[inventory.at, settings.at, detail.at, secretDetail.at].map((value) => value ?? 0));
   const away = !(route.page === "credential" && story && route.id === story.credentialId);
   return (
-    <SessionContext.Provider value={me}>
-    <OperationsContext.Provider value={operations}>
-    <div className={collapsed ? "shell collapsed" : "shell"}>
+    <div className={collapsed ? "shell collapsed" : "shell"} data-density={density}>
       <a className="skip-link" href="#content" onClick={(event) => { event.preventDefault(); document.getElementById("content")?.focus(); }}>Skip to content</a>
       <header className="topbar">
         <div className="topbar-inner">
           <a className="brand" href="#/" aria-label="Rotaseer overview"><LogoMark size={26} /><span className="nav-label">Rotaseer</span></a>
           <nav aria-label="Main">
-            {NAV.map((item) => <a key={item.page} href={item.href} title={collapsed ? item.label : undefined} aria-current={current === item.page ? "page" : undefined}><Icon name={item.page} /><span className="nav-label">{item.label}</span></a>)}
+            {NAV.map((item) => {
+              const badge = badges[item.page];
+              return (
+                <a key={item.page} href={item.href} title={collapsed ? item.label : undefined} aria-current={current === item.page ? "page" : undefined}>
+                  <Icon name={item.page} /><span className="nav-label">{item.label}</span>
+                  {badge && (
+                    <span className="nav-count" title={badge.failing ? `${badge.count}, some failing` : `${badge.count}`}>
+                      {badge.failing && <span className="nav-fail" aria-hidden="true" />}
+                      <span aria-hidden="true">{badge.count}</span>
+                      <span className="sr-only">, {badge.count} in total{badge.failing ? ", some failing" : ""}</span>
+                    </span>
+                  )}
+                </a>
+              );
+            })}
           </nav>
           <ScopeChip settings={currentSettings} demo={DEMO_MODE} error={settings.error} />
-          <SessionChip />
           <button type="button" className="sidebar-toggle" onClick={toggleSidebar} aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             <Icon name={collapsed ? "expand" : "collapse"} /><span className="nav-label">Collapse</span>
           </button>
         </div>
       </header>
       <div className="workspace">
+        <AppBar crumbs={crumbs} refreshedAt={refreshedAt} demo={DEMO_MODE} density={density} onDensity={setDensity} onRefresh={() => window.dispatchEvent(new Event("rotaseer:refresh"))} onHelp={() => setSheet(true)} />
         {fixture && <StoryBar steps={fixture.story} index={step} onChange={changeStep} away={away} />}
-        <main id="content" tabIndex={-1}>{content}</main>
+        <main id="content" tabIndex={-1}>{route.page !== "credential" && <OperationNotices />}{content}</main>
       </div>
+      {sheet && <ShortcutSheet onClose={() => setSheet(false)} />}
     </div>
-    </OperationsContext.Provider>
-    </SessionContext.Provider>
   );
 }
 

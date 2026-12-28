@@ -1,0 +1,51 @@
+/* Shared building blocks. Colors, spacing and type come from the tokens on :root in ../styles.css. */
+
+.ui-page-header { margin-bottom: var(--s-4); }
+.ui-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); color: var(--quiet); font-size: var(--t-sm); }
+.ui-crumbs li + li::before { content: "/"; margin-right: var(--s-1); color: var(--quiet); }
+.ui-crumbs a { text-decoration: none; }
+.ui-crumbs a:hover { text-decoration: underline; }
+.ui-crumbs li[aria-current="page"] { color: var(--graphite); font-family: var(--mono); }
+.ui-page-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-1); }
+.ui-page-title h1 { min-width: 0; }
+.ui-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 6px; font-size: var(--t-sm); font-weight: 700; background: var(--rule-soft); border-radius: 999px; }
+.ui-chip.state-ok { background: var(--verdigris-wash); }
+.ui-chip.state-pending { background: var(--ochre-wash); }
+.ui-chip.state-failed { background: var(--carmine-wash); }
+.ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; }
+.ui-page-sub { margin-top: var(--s-1); color: var(--graphite); }
+
+.ui-panel .panel-sub + * { margin-top: var(--s-3); }
+
+.ui-table-wrap { background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; max-height: 70vh; overflow: auto; }
+.ui-table { border-collapse: separate; border-spacing: 0; }
+.ui-table th { position: sticky; top: 0; z-index: 1; padding: var(--s-2) var(--s-3); background: var(--mineral); border-bottom: 1px solid var(--rule); }
+.ui-table td { padding: var(--s-2) var(--s-3); vertical-align: middle; border-bottom: 1px solid var(--rule-soft); }
+.ui-table tbody tr:last-child td { border-bottom: 0; }
+.ui-table tr.selected td { background: var(--verdigris-wash); }
+.ui-sort { padding: 0; color: inherit; font: inherit; font-weight: 700; background: none; border: 0; cursor: pointer; }
+.ui-sort:hover { color: var(--ink); }
+th[aria-sort="ascending"] .ui-sort::after { content: " \2191"; }
+th[aria-sort="descending"] .ui-sort::after { content: " \2193"; }
+
+.ui-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--s-3) var(--s-4); }
+.ui-kv dt { color: var(--quiet); font-size: var(--t-xs); font-weight: 600; }
+.ui-kv dd { margin-top: 2px; font-size: var(--t-sm); overflow-wrap: anywhere; }
+
+.ui-empty { padding: var(--s-5) var(--s-4); text-align: center; background: var(--paper); border: 1px dashed var(--rule); border-radius: 8px; }
+.ui-empty-title { font-weight: 700; }
+.ui-empty-text { margin-top: var(--s-1); color: var(--graphite); font-size: var(--t-sm); }
+
+@media (max-width: 720px) {
+  .ui-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ui-table, .ui-table tbody, .ui-table tr, .ui-table td { display: block; width: 100%; }
+  .ui-table tr { padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--rule); }
+  .ui-table td { padding: 2px 0; border: 0; text-align: left; }
+  .ui-table td::before { content: attr(data-label) ": "; color: var(--quiet); font-size: var(--t-xs); font-weight: 600; }
+}
+
+.not-found { max-width: 36rem; margin: var(--s-6) auto; padding: var(--s-5); text-align: center; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; }
+.not-found h1 { font-size: var(--t-xl); }
+.not-found p { margin-top: var(--s-2); color: var(--graphite); }
+.not-found .button { margin-top: var(--s-4); }
+.not-found-detail code { overflow-wrap: anywhere; }

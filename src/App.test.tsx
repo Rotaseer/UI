@@ -81,9 +81,35 @@ describe("live app", () => {
     mockAPI();
     const page = await open("");
     expect(page.querySelector("h1")!.textContent).toBe("Overview");
-    expect(page.querySelector("nav [aria-current=page]")!.textContent).toBe("Overview");
-    expect(page.querySelectorAll(".sources-table tbody tr")).toHaveLength(4);
+    expect(page.querySelector("nav [aria-current=page] .nav-label")!.textContent).toBe("Overview");
+    expect([...page.querySelectorAll(".attn-tile")].map((item) => item.getAttribute("data-tile"))).toEqual(["blocked", "inflight", "failing", "oldpods", "retire"]);
+    expect([...page.querySelectorAll(".attn-tile .attn-count")].map((item) => item.textContent)).toEqual(["2", "0", "1", "0", "0"]);
+    expect([...page.querySelectorAll(".attn-tile a")].map((link) => link.getAttribute("href"))).toEqual(["#/credentials?verdict=BLOCKED", "#/credentials?state=inflight", "#/secrets?ready=failing", "#/credentials?pods=old", "#/credentials?state=retire"]);
+    expect(page.querySelector(".attn-tile .attn-detail")!.textContent).toBe("Cannot rotate yet");
     expect(page.querySelector(".story")).toBeNull();
+  });
+
+  it("orders the sidebar and navigates with g then a letter, and opens the shortcut sheet with ?", async () => {
+    mockAPI();
+    const page = await open("");
+    expect([...page.querySelectorAll("nav .nav-label")].map((item) => item.textContent)).toEqual(["Overview", "Credentials", "Secrets", "Sources", "Scope", "CLI"]);
+    const press = (key: string) => act(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+    press("g");
+    press("s");
+    await act(async () => {});
+    expect(window.location.hash).toBe("#/secrets");
+    press("?");
+    expect(document.querySelector("[role=dialog]")).not.toBeNull();
+    press("Escape");
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+  });
+
+  it("shows the Actions off chip with a link to Scope when the server has actions off", async () => {
+    mockAPI();
+    const page = await open("");
+    const chip = page.querySelector<HTMLAnchorElement>(".chip-off");
+    expect(chip).not.toBeNull();
+    expect(chip!.getAttribute("href")).toBe("#/scope");
   });
 
   it("collapses the sidebar and remembers it", async () => {
@@ -105,19 +131,23 @@ describe("live app", () => {
   it("routes to filtered secrets, a source and a SyncedSecret", async () => {
     mockAPI();
     const page = await open("#/secrets?namespace=checkout");
-    expect(page.querySelector("nav [aria-current=page]")!.textContent).toBe("Secrets");
-    expect([...page.querySelectorAll(".secrets-table tbody tr")].map((row) => row.querySelector("a")!.textContent)).toEqual(["checkout/orders-db"]);
+    expect(page.querySelector("nav [aria-current=page] .nav-label")!.textContent).toBe("Secrets");
+    // The list is tiles or a table, depending on the secrets page.
+    const rows = [...page.querySelectorAll(".obj-tile, .secrets-table tbody tr")];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain("orders-db");
 
     await act(async () => { window.location.hash = "#/sources/SecretSource/ledger/ledger-keyvault"; window.dispatchEvent(new HashChangeEvent("hashchange")); });
     await act(async () => {});
-    expect(page.querySelector("nav [aria-current=page]")!.textContent).toBe("Sources");
+    expect(page.querySelector("nav [aria-current=page] .nav-label")!.textContent).toBe("Sources");
     expect(page.querySelector(".callout-failed")!.textContent).toContain("kubectl describe secretsource ledger-keyvault -n ledger");
 
     await act(async () => { window.location.hash = "#/secrets/checkout/orders-db"; window.dispatchEvent(new HashChangeEvent("hashchange")); });
     await act(async () => {});
     await act(async () => {});
     expect(page.querySelector("h1")!.textContent).toBe("checkout/orders-db");
-    expect(page.querySelector("[aria-labelledby=secret-consumers]")!.textContent).toContain("checkout/checkout-api");
+    await act(async () => (page.querySelector("#tab-button-consumers") as HTMLElement).click());
+    expect(page.querySelector("#tab-consumers")!.textContent).toContain("checkout/checkout-api");
     expect(page.querySelector<HTMLAnchorElement>("[aria-labelledby=secret-credentials] a")!.getAttribute("href")).toBe(`#/credentials/${id}`);
   });
 

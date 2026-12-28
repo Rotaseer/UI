@@ -224,7 +224,23 @@
               "container": "scoring",
               "reloadHint": "none",
               "oldestReadyPodStart": "2026-10-28T08:12:00Z",
-              "rolloutComplete": true
+              "rolloutComplete": true,
+              "pods": [
+                {
+                  "name": "scoring-api-5d8f7b6c9-4kq8z",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                },
+                {
+                  "name": "scoring-api-5d8f7b6c9-m2v7c",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                }
+              ]
             }
           ],
           "syncReason": "Synced",
@@ -333,7 +349,16 @@
               "mode": "volume",
               "reloadHint": "hot",
               "oldestReadyPodStart": "2026-10-28T08:12:00Z",
-              "rolloutComplete": true
+              "rolloutComplete": true,
+              "pods": [
+                {
+                  "name": "mailer-5d8f7b6c9-4kq8z",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                }
+              ]
             }
           ],
           "syncReason": "Synced",
@@ -452,7 +477,23 @@
               "mode": "subPath",
               "reloadHint": "none",
               "oldestReadyPodStart": "2026-10-28T08:12:00Z",
-              "rolloutComplete": true
+              "rolloutComplete": true,
+              "pods": [
+                {
+                  "name": "invoice-worker-5d8f7b6c9-4kq8z",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                },
+                {
+                  "name": "invoice-worker-5d8f7b6c9-m2v7c",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                }
+              ]
             }
           ],
           "syncReason": "Synced",
@@ -485,7 +526,30 @@
               "reloadHint": "none",
               "verifyUrl": "http://checkout-api.checkout.svc:8080/healthz/db",
               "oldestReadyPodStart": "2026-10-28T08:12:00Z",
-              "rolloutComplete": true
+              "rolloutComplete": true,
+              "pods": [
+                {
+                  "name": "checkout-api-5d8f7b6c9-4kq8z",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                },
+                {
+                  "name": "checkout-api-5d8f7b6c9-m2v7c",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                },
+                {
+                  "name": "checkout-api-5d8f7b6c9-x9t3p",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                }
+              ]
             }
           ],
           "syncReason": "Synced",
@@ -723,7 +787,23 @@
               "container": "gateway",
               "reloadHint": "none",
               "oldestReadyPodStart": "2026-10-28T08:12:00Z",
-              "rolloutComplete": true
+              "rolloutComplete": true,
+              "pods": [
+                {
+                  "name": "partner-gateway-5d8f7b6c9-4kq8z",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                },
+                {
+                  "name": "partner-gateway-5d8f7b6c9-m2v7c",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                }
+              ]
             }
           ]
         }
@@ -839,7 +919,23 @@
               "container": "api",
               "reloadHint": "none",
               "oldestReadyPodStart": "2026-10-28T08:12:00Z",
-              "rolloutComplete": true
+              "rolloutComplete": true,
+              "pods": [
+                {
+                  "name": "payments-api-5d8f7b6c9-4kq8z",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                },
+                {
+                  "name": "payments-api-5d8f7b6c9-m2v7c",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                }
+              ]
             }
           ],
           "syncReason": "Synced",
@@ -957,8 +1053,16 @@
               },
               "mode": "volume",
               "reloadHint": "none",
-              "oldestReadyPodStart": "2026-10-28T08:12:00Z",
-              "rolloutComplete": true
+              "rolloutComplete": false,
+              "pods": [
+                {
+                  "name": "warehouse-loader-6f4c8d9b7-q2xkp",
+                  "phase": "Pending",
+                  "ready": false,
+                  "reason": "ContainerCreating",
+                  "restarts": 0
+                }
+              ]
             }
           ],
           "rollout": "Manual"
@@ -1072,7 +1176,23 @@
               "mode": "volume",
               "reloadHint": "none",
               "oldestReadyPodStart": "2026-10-28T08:12:00Z",
-              "rolloutComplete": true
+              "rolloutComplete": true,
+              "pods": [
+                {
+                  "name": "ledger-api-5d8f7b6c9-4kq8z",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                },
+                {
+                  "name": "ledger-api-5d8f7b6c9-m2v7c",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 4,
+                  "startedAt": "2026-10-28T08:12:00Z"
+                }
+              ]
             }
           ],
           "syncReason": "Unauthorized",
@@ -2167,7 +2287,7 @@
     "file": "orders.yaml",
     "plain": "# Local settings for the orders service. Demo data only.\ndatabase:\n  host: orders-db.internal.northwind.example\n  user: orders_app\n  password: demo-password-not-real\nstripe:\n  apiKey: sk_demo_not_a_real_key\n",
     "encryptCommand": "rotaseer encrypt -r age1526egcxhzkz6ejdtf8yq4ws0jmydvkayv0j97lq70c0vj3ndqfmsdmxy3u --encrypted-regex '^(password|apiKey)$' --in-place orders.yaml",
-    "encrypted": "# Local settings for the orders service. Demo data only.\ndatabase:\n  host: orders-db.internal.northwind.example\n  user: orders_app\n  password: ENC[AES256_GCM,data:8/cRapLxjJhoOyLwf6UbasbuVE7IGg==,iv:em3vvd75Q6K9X7bt,tag:F22A3x8dWkFsabX3xllbWg==,type:str]\nstripe:\n  apiKey: ENC[AES256_GCM,data:WqgGZ7w2WjDri/61jwkZt64oqjgYbQ==,iv:2w4TNy4PLbPUF/ZW,tag:6ESlxxbFfz2vmUngLGUGjA==,type:str]\nrotaseer:\n  version: 1\n  lastModified: \"2026-11-02T09:00:00Z\"\n  encryptedRegex: ^(password|apiKey)$\n  mac: UKWHUVFX8lYcZVEawCQtpJaiZ6L56JdXDNTRQozpAGw=\n  recipients:\n    - recipient: age1526egcxhzkz6ejdtf8yq4ws0jmydvkayv0j97lq70c0vj3ndqfmsdmxy3u\n      enc: YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBaUmFtZ0tjK29JZ1h5MmRWenhkTWZTQUZyNUl4a243Q0UzWXp2U2pmUTJjCkI5ODU0UXpkRmp2VTNwbFJtU3M2YjJBdmRPcWhzbS9SQ3FKT2NJaW43SGsKLS0tIFh1b2g3ZDdJcHFJcFplczcrVEI4cWFvZi9pYjViRnRqSVo0Zzg4ek84cUkKaIkr8j3iY0L3e0MuzMcnWOEfV6ZevlM+4olRCxF/ASICG0aJcG1wp9Ykz0XrTyNrFY7NoLSYgmmlvYP7EnTvcw==\n",
+    "encrypted": "# Local settings for the orders service. Demo data only.\ndatabase:\n  host: orders-db.internal.northwind.example\n  user: orders_app\n  password: ENC[AES256_GCM,data:5+mG0jZRQ5qsHISYlAn6idqS9Ewa5w==,iv:wsijSJpflbKXchbp,tag:Pk0tXkLdg22CpAGGkQ0cvA==,type:str]\nstripe:\n  apiKey: ENC[AES256_GCM,data:86MOg/uLA34DEiRAfVfvc5XD5PQ1iQ==,iv:uLl8AjtL9hw3Z9IQ,tag:RE7BoPYeGuC4fBH7h4B02Q==,type:str]\nrotaseer:\n  version: 1\n  lastModified: \"2026-11-02T09:00:00Z\"\n  encryptedRegex: ^(password|apiKey)$\n  mac: 2m7yrrcjChHRG7LNArHUISfBYBaNtFnmJvgS8QsCRVY=\n  recipients:\n    - recipient: age1526egcxhzkz6ejdtf8yq4ws0jmydvkayv0j97lq70c0vj3ndqfmsdmxy3u\n      enc: YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBQS0p2bVJGd2VzaUhtU2dXVzRRSzZUdDlBenhhY0Ftb2s1MU9ZRkJHMkE0CngvY3d3aWE3bE1JYWxOQnRMdWZXTUN6R3ZkUGpjZ3BOdy8wMXZSWkg0QjQKLS0tIG5wRUEyNDM5YXYzb0Q5Wm8raElRTlgvak8yZ2hxRVNnT0tDOG5YQkE0QzgKfRwzsbYb3t1ROfgizl9X91vKlzmzxKHcwHh+GNP58ofol16Y03nl17kZFsVkHvXiT66dfFLhSL6l6qHnj3w8NA==\n",
     "decryptCommand": "rotaseer decrypt -i demo.agekey orders.yaml",
     "decrypted": "# Local settings for the orders service. Demo data only.\ndatabase:\n  host: orders-db.internal.northwind.example\n  user: orders_app\n  password: demo-password-not-real\nstripe:\n  apiKey: sk_demo_not_a_real_key\n",
     "convert": {

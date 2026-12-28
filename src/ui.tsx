@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
+import { StatusIcon } from "./icons";
 import { providerMark, providerName, readyState } from "./inventory";
 
-export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+// `name` says what is copied for screen readers, so several Copy buttons on a page can be told apart.
+export function CopyButton({ text, label = "Copy", name }: { text: string; label?: string; name?: string }) {
   const [state, setState] = useState("");
   const copy = async () => {
     try {
@@ -12,14 +14,14 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
     }
     window.setTimeout(() => setState(""), 2000);
   };
-  return <button className="button small" onClick={copy}><span aria-live="polite">{state || label}</span></button>;
+  return <button className="button small" aria-label={name && !state ? name : undefined} onClick={copy}><span aria-live="polite">{state || label}</span></button>;
 }
 
 export function Command({ text, label = "Command" }: { text: string; label?: string }) {
   return (
     <div className="command">
       <pre tabIndex={0} aria-label={label}><code>{text}</code></pre>
-      <CopyButton text={text} />
+      <CopyButton text={text} name={`Copy ${label.toLowerCase()}`} />
     </div>
   );
 }
@@ -36,7 +38,7 @@ export function ProviderBadge({ provider, full = false }: { provider: string; fu
 
 export function ReadyTag({ ready, reason }: { ready: string; reason?: string }) {
   const state = readyState(ready, reason);
-  return <span className={`ready ready-${state.tone}`}>{state.label}</span>;
+  return <span className={`ready ready-${state.tone}`}><StatusIcon tone={state.tone} />{state.label}</span>;
 }
 
 export interface TermLine {
@@ -50,7 +52,7 @@ export function Terminal({ lines, label, copy }: { lines: TermLine[]; label: str
     <figure className="term">
       <figcaption className="term-head">
         <span>{label}</span>
-        {copy && <CopyButton text={copy} label={copy.includes("\n") ? "Copy commands" : "Copy"} />}
+        {copy && <CopyButton text={copy} label={copy.includes("\n") ? "Copy commands" : "Copy"} name={`Copy ${label.toLowerCase()}`} />}
       </figcaption>
       <pre tabIndex={0} aria-label={label}>
         {lines.map((line, index) => (

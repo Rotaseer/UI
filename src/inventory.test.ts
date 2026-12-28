@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import rawFixture from "./demo/fixture.json";
 import {
   authLabel, bindingsOfSecret, buildOverview, candidateCredentials, consumersOf, convertCommands, filterSecrets, findSource,
-  providerMark, providerName, readyState, secretFacets, secretsOfSource, shortVersion, sortSecrets, sortSources, sourceRefOf, spaced,
+  providerMark, providerName, readyState, secretCounts, secretFacets, secretsOfSource, shortVersion, sortSecrets, sortSecretsBy, sortSources, sourceRefOf, spaced,
 } from "./inventory";
 import { NO_FILTERS } from "./route";
 import type { Fixture, SecretSummary } from "./types";
@@ -118,5 +118,56 @@ describe("secret detail joins", () => {
     expect(convertCommands(fixture.details["jywg7ybosv6rcfhh"])).toEqual([]);
     const local = { ...fixture.details["o2kjqtlz7cfgpnf4"], key: { ...fixture.details["o2kjqtlz7cfgpnf4"].key, storeRef: "SecretStore/legacy/vault" } };
     expect(convertCommands(local)[1]).toBe("kubectl get secretstore vault -n legacy -o yaml | rotaseer convert eso -");
+  });
+});
+describe("secret counts and sorting", () => {
+  const make = (name: string, patch: Partial<SecretSummary>): SecretSummary => ({
+    namespace: "ns", name, source: { kind: "ClusterSecretSource", name: "s1" }, sourceProvider: "fake", target: name, keyCount: 1, dataFromCount: 0,
+    remoteKeys: [name], refreshInterval: "1h", rollout: "Auto", ready: "True", syncedVersions: [], ...patch,
+  });
+  const items = [
+    make("a", {}),
+    make("b", { ready: "False", reason: "TargetNotOwned", rollout: "Manual" }),
+    make("c", { ready: "Unknown", namespace: "other", sourceProvider: "vault", source: { kind: "ClusterSecretSource", name: "s2" }, lastChangeTime: "2026-12-01T10:00:00Z" }),
+  ];
+
+  it("counts each group with the other filters applied", () => {
+    const all = secretCounts(items, NO_FILTERS);
+    expect(all.ready).toEqual({ ready: 1, failing: 1, unknown: 1 });
+    expect(all.namespaces).toEqual({ ns: 2, other: 1 });
+    expect(all.rollouts).toEqual({ Auto: 2, Manual: 1 });
+    expect(all.providers).toEqual({ fake: 2, vault: 1 });
+
+    const narrowed = secretCounts(items, { ...NO_FILTERS, namespace: "ns", ready: "failing" });
+    expect(narrowed.ready).toEqual({ ready: 1, failing: 1, unknown: 0 });
+    expect(narrowed.namespaces).toEqual({ ns: 1 });
+    expect(narrowed.rollouts).toEqual({ Manual: 1 });
+  });
+
+  it("lets the provider narrow the other groups but not its own", () => {
+    const counts = secretCounts(items, NO_FILTERS, "vault");
+    expect(counts.ready).toEqual({ ready: 0, failing: 0, unknown: 1 });
+    expect(counts.providers).toEqual({ fake: 2, vault: 1 });
+  });
+
+  it("returns zero counts for an empty list", () => {
+    const counts = secretCounts([], NO_FILTERS);
+    expect(counts.ready).toEqual({ ready: 0, failing: 0, unknown: 0 });
+    expect(counts.sources).toEqual({});
+  });
+
+  it("sorts by a column in both directions", () => {
+    expect(sortSecretsBy(items, "status").map((item) => item.name)).toEqual(["b", "c", "a"]);
+    expect(sortSecretsBy(items, "status", "desc").map((item) => item.name)).toEqual(["a", "c", "b"]);
+    expect(sortSecretsBy(items, "name").map((item) => `${item.namespace}/${item.name}`)).toEqual(["ns/a", "ns/b", "other/c"]);
+    expect(sortSecretsBy(items, "changed", "desc").map((item) => item.name)[0]).toBe("c");
+    expect(sortSecretsBy(items, "source").map((item) => item.name)).toEqual(["a", "b", "c"]);
+  });
+
+  it("does not claim a last value for a target that is not owned", () => {
+    const overview = buildOverview([], items, []);
+    const text = overview.attention.map((item) => item.detail).join(" ");
+    expect(text).toContain("Target not owned");
+    expect(text).not.toContain("last value");
   });
 });

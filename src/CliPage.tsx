@@ -1,96 +1,120 @@
-import { Terminal, type TermLine } from "./ui";
+import { useState, type ReactNode } from "react";
+import { CliBlock } from "./actions/CliBlock";
+import { Terminal } from "./ui";
+import { RovingTabs } from "./pages/scope/ScopeStatus";
+import {
+  CLI_DOCS_URL, CLI_TABS, COMMAND_SUMMARY, DECRYPT_NOTE, EDIT_COMMAND, EDIT_NOTE, EXAMPLE_NOTE, INSTALL_COMMANDS, KEYGEN_COMMAND, PUT_NOTE, REMOTE_COMMANDS, outputLines, wrapCommand,
+} from "./pages/cli/CliCommands";
+import "./pages/cli/cli.css";
 import type { CliSample } from "./types";
 
-export const CLI_DOCS_URL = "https://github.com/Rotaseer/CLI/blob/main/docs/cli.md";
+export { CLI_DOCS_URL, outputLines, wrapCommand };
 
-// Splits a text block into terminal lines, dropping the trailing empty line.
-export function outputLines(text: string, kind: TermLine["kind"] = "output"): TermLine[] {
-  const lines = text.replace(/\n$/, "").split("\n");
-  return lines.map((line) => ({ kind: line.startsWith("#") && kind === "output" ? "comment" : kind, text: line }));
-}
-
-// Breaks a long command after its flags so it fits a narrow screen, as a shell would accept it.
-export function wrapCommand(command: string, width = 64): string {
-  if (command.length <= width || command.includes("\n")) return command;
-  const parts = command.split(/ (?=--?[a-z])/);
-  const lines: string[] = [];
-  for (const part of parts) {
-    const last = lines[lines.length - 1];
-    if (last !== undefined && last.length + part.length + 1 <= width) lines[lines.length - 1] = `${last} ${part}`;
-    else lines.push(part);
-  }
-  return lines.join(" \\\n  ");
-}
-
-export function CliPage({ sample }: { sample: CliSample }) {
-  const keygen = "rotaseer keygen -o demo.agekey";
-  const encrypt = wrapCommand(sample.encryptCommand);
-  const remote = [
-    "rotaseer get-versions --source ClusterSecretSource/aws-prod prod/orders-db",
-    "rotaseer put --source ClusterSecretSource/aws-prod -f new-value.json prod/orders-db",
-  ];
+function StepCard({ index, title, children }: { index: number; title: string; children: ReactNode }) {
   return (
-    <>
+    <section className="cli-card" aria-label={title}>
+      <h3><span className="step-index">{index}</span>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+export function CliPage({ sample, example = false }: { sample: CliSample; example?: boolean }) {
+  const [tab, setTab] = useState(CLI_TABS[0].id);
+  const panel = (id: string) => ({ id: `cli-panel-${id}`, role: "tabpanel" as const, "aria-labelledby": `cli-tab-${id}`, hidden: tab !== id, className: "cli-panel" });
+  const install = INSTALL_COMMANDS.join("\n");
+
+  return (
+    <div className="cli-view app-view">
       <header className="page-head">
         <h1 tabIndex={-1}>CLI</h1>
-        <p>The rotaseer binary encrypts secret files on your machine, like sops, with age keys. The same binary converts ESO manifests and writes new versions to a provider. Nothing here talks to the server.</p>
+        <p>The rotaseer binary runs on your machine. Nothing here talks to the server.</p>
       </header>
       <p className="doc-link"><a href={CLI_DOCS_URL}>Read the CLI reference on GitHub</a></p>
+      {example && <p className="cli-example" role="note">{EXAMPLE_NOTE}</p>}
 
-      <section aria-labelledby="cli-encrypt">
-        <h2 id="cli-encrypt">Encrypt a file</h2>
-        <p className="lede">Only values whose key matches the regex are encrypted. Keys, comments and layout stay readable, so a review diff still makes sense. A MAC over the whole file catches any edit made without the key.</p>
+      <table className="cli-summary">
+        <caption className="sr-only">Commands</caption>
+        <thead><tr><th scope="col">Command</th><th scope="col">What it does</th><th scope="col">Talks to server</th></tr></thead>
+        <tbody>
+          {COMMAND_SUMMARY.map((row) => (
+            <tr key={row.command}><td><code>{row.command}</code></td><td>{row.does}</td><td>{row.server}</td></tr>
+          ))}
+        </tbody>
+      </table>
 
-        <ol className="cli-steps">
-          <li>
-            <h3><span className="step-index">1</span>Create a key</h3>
-            <p>The identity stays on your machine. Share only the recipient.</p>
-            <Terminal label="Create a key" copy={keygen} lines={[{ kind: "command", text: keygen }, { kind: "output", text: sample.recipient }]} />
-          </li>
-          <li>
-            <h3><span className="step-index">2</span>Encrypt the values</h3>
-            <p>The file <code>{sample.file}</code> is replaced in place. Commit the encrypted file.</p>
-            <Terminal label="Encrypt the values" copy={sample.encryptCommand} lines={[{ kind: "command", text: encrypt }]} />
-            <div className="file-pair">
-              <Terminal label={`${sample.file} before, sample values`} lines={outputLines(sample.plain)} />
-              <Terminal label={`${sample.file} after`} lines={outputLines(sample.encrypted)} />
-            </div>
-          </li>
-          <li>
-            <h3><span className="step-index">3</span>Decrypt it</h3>
-            <p>The output matches the file before encryption.</p>
-            <Terminal label="Decrypt it" copy={sample.decryptCommand} lines={[{ kind: "command", text: sample.decryptCommand }, ...outputLines(sample.decrypted)]} />
-          </li>
-        </ol>
+      <section className="cli-card cli-install" aria-label="Install">
+        <h3>Install</h3>
+        <p>Download a release for your platform and put <code>rotaseer</code> on your PATH, or install with Go.</p>
+        <CliBlock label="Install" command={install} />
+      </section>
+
+      <RovingTabs tabs={CLI_TABS} active={tab} onChange={setTab} label="Tasks" prefix="cli" />
+
+      <div {...panel("encrypt")}>
+        <p className="cli-lede">Only values whose key matches the regex are encrypted. Keys, comments and layout stay readable, so a review diff still makes sense. A MAC over the whole file catches any edit made without the key.</p>
+        <StepCard index={1} title="Create a key">
+          <p>The identity stays on your machine. Share only the recipient.</p>
+          <CliBlock label="Create a key" command={KEYGEN_COMMAND} output={sample.recipient} />
+        </StepCard>
+        <StepCard index={2} title="Encrypt the values">
+          <p>The file <code>{sample.file}</code> is replaced in place. Commit the encrypted file.</p>
+          <CliBlock label="Encrypt the values" command={wrapCommand(sample.encryptCommand)} />
+          <div className="file-pair">
+            <Terminal label={`${sample.file} before, sample values`} lines={outputLines(sample.plain)} />
+            <Terminal label={`${sample.file} after`} lines={outputLines(sample.encrypted)} />
+          </div>
+          <p className="notes">The sample values are made up. The encrypted text changes every time the sample is made, because age wraps the data key with fresh randomness.</p>
+        </StepCard>
+      </div>
+
+      <div {...panel("decrypt")}>
+        <StepCard index={1} title="Decrypt a file">
+          <p>The output matches the file before encryption. It goes to the terminal, never to disk.</p>
+          <CliBlock label="Decrypt it" command={sample.decryptCommand} />
+          <p className="cli-warn" role="note">{DECRYPT_NOTE}</p>
+          <Terminal label="Decrypted sample, made up values" lines={outputLines(sample.decrypted)} />
+        </StepCard>
+        <StepCard index={2} title="Edit in place">
+          <p>Opens the decrypted file in your editor. On save it is encrypted again.</p>
+          <CliBlock label="Edit it" command={EDIT_COMMAND} />
+          <p className="cli-warn" role="note">{EDIT_NOTE}</p>
+        </StepCard>
         <details className="identity">
           <summary>Show the demo identity</summary>
           <p>This key is public and only opens the sample above. Never publish a real identity.</p>
           <pre tabIndex={0} aria-label="Demo identity"><code>{sample.identity}</code></pre>
         </details>
-        <p className="notes">The sample values are made up. The encrypted text changes every time the sample is made, because age wraps the data key with fresh randomness.</p>
-      </section>
+      </div>
 
-      <section aria-labelledby="cli-convert">
-        <h2 id="cli-convert">Convert from ESO</h2>
-        <p className="lede">Turns ExternalSecrets and stores into SyncedSecrets and sources. It prints what it could not convert, and <code>--strict</code> makes that an error.</p>
-        <Terminal label="Convert" copy={sample.convert.command} lines={[{ kind: "command", text: sample.convert.command }]} />
-        <div className="file-pair">
-          <Terminal label="legacy.yaml, ESO" lines={outputLines(sample.convert.input)} />
-          <Terminal label="rotaseer.yaml" lines={outputLines(sample.convert.output)} />
-        </div>
+      <div {...panel("convert")}>
+        <p className="cli-lede">Turns ExternalSecrets and stores into SyncedSecrets and sources. It prints what it could not convert, and <code>--strict</code> makes that an error.</p>
+        <StepCard index={1} title="Convert the manifests">
+          <CliBlock label="Convert" command={sample.convert.command} />
+          <div className="file-pair">
+            <Terminal label="legacy.yaml, ESO" lines={outputLines(sample.convert.input)} />
+            <Terminal label="rotaseer.yaml" lines={outputLines(sample.convert.output)} />
+          </div>
+        </StepCard>
         {sample.convert.issues.length > 0 && (
-          <>
-            <h3 className="panel-h3">Not converted</h3>
+          <StepCard index={2} title="Not converted">
             <ul className="blockers">{sample.convert.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
-          </>
+          </StepCard>
         )}
-      </section>
+      </div>
 
-      <section aria-labelledby="cli-remote">
-        <h2 id="cli-remote">Write a new version</h2>
-        <p className="lede">Reads the source from your current kube context and logs in to the provider with your own credentials. <code>get-versions</code> lists versions and dates. <code>put</code> prints the new version id. Neither prints a value.</p>
-        <Terminal label="Remote stores" copy={remote.join("\n")} lines={remote.map((text) => ({ kind: "command", text: wrapCommand(text) }))} />
-      </section>
-    </>
+      <div {...panel("remote")}>
+        <p className="cli-lede">Reads the source from your current kube context and logs in to the provider with your own credentials. Neither command prints a value.</p>
+        <StepCard index={1} title="List versions">
+          <p><code>get-versions</code> lists versions and dates.</p>
+          <CliBlock label="List versions" command={wrapCommand(REMOTE_COMMANDS[0])} />
+        </StepCard>
+        <StepCard index={2} title="Write a new version">
+          <p><code>put</code> prints the new version id.</p>
+          <CliBlock label="Write a new version" command={wrapCommand(REMOTE_COMMANDS[1])} />
+          <p className="cli-warn" role="note">{PUT_NOTE}</p>
+        </StepCard>
+      </div>
+    </div>
   );
 }

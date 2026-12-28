@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ActionButton, EditButton, SessionContext, SessionChip, templateFor, type Me } from "./actions";
+import { ActionButton, ActionRunnerContext, EditButton, ModeChip, SessionContext, SessionChip, templateFor, type Me } from "./actions";
 import { StepAction } from "./CredentialPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,15 +38,94 @@ describe("dashboard actions", () => {
     return calls;
   }
 
-  it("shows nothing when actions are off", () => {
+  it("renders the button with a reason and the terminal command when actions are off", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
     render({ actions: false, signedIn: false });
-    expect(container.textContent).toBe("");
+    const restart = button("Restart")!;
+    expect(restart.getAttribute("aria-disabled")).toBe("true");
+    expect(restart.title).toContain("Actions are off on this server. Run this in your terminal.");
+    expect(container.textContent).toContain("Actions off");
+    await act(async () => restart.click());
+    expect(container.querySelector("[data-testid=action-reason]")!.textContent).toContain("Run this in your terminal.");
+    expect(container.querySelector("[data-testid=action-reason] a")!.getAttribute("href")).toBe("#/scope");
+    expect(container.querySelector(".cli-body")!.textContent).toContain("kubectl rollout restart deployment/orders-api -n billing");
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("asks to sign in first", () => {
+  it("asks to sign in first and still shows the command", async () => {
     render({ actions: true, signedIn: false });
+    expect(button("Restart")!.getAttribute("aria-disabled")).toBe("true");
+    expect(button("Restart")!.title).toContain("Sign in to run this");
+    await act(async () => button("Restart")!.click());
     const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(links).toEqual(["/auth/login", "/auth/login"]);
+    expect(links).toContain("/auth/login");
+    expect(container.querySelector(".cli-body")!.textContent).toContain("kubectl rollout restart");
+  });
+
+  it("runs the whole flow in a simulated session without fetch", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const run = vi.fn(async (_request: unknown, dryRun: boolean) => ({ outcome: dryRun ? "allowed" : "applied", dryRun, change: "Restart the pods of Deployment billing/orders-api" }) as const);
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root.render(
+      <SessionContext.Provider value={{ actions: true, signedIn: true, user: "demo@rotaseer.example", csrf: "demo", simulated: true }}>
+        <ActionRunnerContext.Provider value={{ run, manifest: async () => ({ outcome: "not_found" }) }}>
+          <SessionChip />
+          <ActionButton label="Restart" request={request} />
+        </ActionRunnerContext.Provider>
+      </SessionContext.Provider>,
+    ));
+    expect(container.textContent).toContain("Simulated session");
+    expect(button("Restart")!.getAttribute("aria-disabled")).toBeNull();
+    await act(async () => button("Restart")!.click());
+    expect(container.textContent).toContain("Simulated. Nothing runs.");
+    expect(container.textContent).toContain("kubectl rollout restart deployment/orders-api -n billing");
+    await act(async () => button("Confirm")!.click());
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("Applied.");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("shows the command with the output line in the confirm card", async () => {
+    stubFetch("allowed");
+    render(signedIn);
+    await act(async () => button("Restart")!.click());
+    expect(container.querySelector(".cli-output")!.textContent).toContain("deployment.apps/orders-api restarted");
+  });
+
+  it("renders the icon variant with an accessible name", () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root.render(<SessionContext.Provider value={signedIn}><ActionButton label="Sync orders-db" variant="icon" request={{ action: "sync", kind: "SyncedSecret", namespace: "billing", name: "orders-db" }} /></SessionContext.Provider>));
+    expect(container.querySelector("button")!.getAttribute("aria-label")).toBe("Sync orders-db");
+    expect(container.querySelector("button")!.textContent).toBe("");
+  });
+
+  it("shows the sign out button for a signed in person", () => {
+    render(signedIn);
+    expect(container.textContent).toContain("Signed in as ana@example.com");
+    expect(button("Sign out")).toBeDefined();
+  });
+
+  it("offers the edit drawer in the terminal when actions are off", async () => {
+    renderOff(<EditButton kind="SyncedSecret" namespace="billing" name="orders-db" />);
+    expect(button("Edit SyncedSecret")!.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => button("Edit SyncedSecret")!.click());
+    expect(container.textContent).toContain("kubectl apply --server-side -f orders-db.yaml -n billing");
+    expect(container.querySelector("textarea")).toBeNull();
+  });
+
+  it("shows the mode chip only outside live mode", () => {
+    renderOff(<ModeChip />);
+    expect(container.textContent).toBe("Actions off");
+    act(() => root.unmount());
+    container.remove();
+    renderNode(<ModeChip />);
+    expect(container.textContent).toBe("");
   });
 
   it("runs a dry run, then applies only after confirm", async () => {
@@ -88,6 +167,13 @@ describe("dashboard actions", () => {
     document.body.append(container);
     root = createRoot(container);
     act(() => root.render(<SessionContext.Provider value={signedIn}>{node}</SessionContext.Provider>));
+  }
+
+  function renderOff(node: React.ReactNode) {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root.render(<SessionContext.Provider value={{ actions: false, signedIn: false }}>{node}</SessionContext.Provider>));
   }
 
   function stubEdit(results: Array<Record<string, unknown>>) {
@@ -158,7 +244,7 @@ describe("dashboard actions", () => {
     expect(posts).toHaveLength(0);
     expect(templateFor("SecretSource", "billing", "aws")).toContain("namespace: billing");
     const select = container.querySelector("select")!;
-    const input = container.querySelector(".editor input") as HTMLInputElement;
+    const input = container.querySelector(".editor-target input") as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "checkout");
       select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -172,7 +258,7 @@ describe("dashboard actions", () => {
     expect(posts[0]).toMatchObject({ namespace: "checkout", name: "aws", manifest: templateFor("SecretSource", "checkout", "aws") });
     await act(async () => button("Cancel")!.click());
     await act(async () => button("New SecretSource")!.click());
-    expect((container.querySelector(".editor input") as HTMLInputElement).value).toBe("");
+    expect((container.querySelector(".editor-target input") as HTMLInputElement).value).toBe("");
   });
 
   it("puts the right button on each plan step", () => {

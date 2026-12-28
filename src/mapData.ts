@@ -1,12 +1,24 @@
 import { refName, statusLabel } from "./format";
 import { shortVersion, spaced } from "./inventory";
-import type { Binding, Consumer, Credential, ObjectRef, Rotation } from "./types";
+import { heldSince, podHealth, podTone, podValue, podValueLabels } from "./pods";
+import type { Binding, Consumer, Credential, ObjectRef, Pod, Rotation } from "./types";
 
 // How the value flows from the remote key to each workload, as a tree.
 // Pure data: the component decides how to draw it.
 
 export type Tone = "idle" | "ok" | "pending" | "failed";
-export type NodeKind = "store" | "cluster" | "external" | "secret" | "workload";
+export type NodeKind = "store" | "cluster" | "external" | "secret" | "workload" | "pod" | "more";
+
+// What a node stands for, so a detail panel can show the object behind it.
+export interface NodeTarget {
+  binding?: number; // index in credential.bindings
+  workload?: ObjectRef;
+  pod?: Pod;
+  parent?: ObjectRef;
+}
+
+// Pods drawn per workload before the rest fold into one "more" node.
+export const PODS_SHOWN = 4;
 
 export interface MapNode {
   id: string;
@@ -14,12 +26,16 @@ export interface MapNode {
   kind: NodeKind;
   label: string; // resource kind in sentence case
   name: string;
+  short?: string; // a shorter name to draw, such as a pod name without its workload prefix
   meta?: string;
   chip: string;
   tone: Tone;
   at?: string; // time that belongs with the chip
+  version?: string; // the version id the node holds, never a value
+  since?: string; // when the node got that version, or when a pod started
   grade?: string;
   anchor?: string; // consumer row to scroll to
+  target?: NodeTarget;
   column: number;
   row: number;
   span: number;
@@ -89,6 +105,11 @@ function secretState(binding: Binding, rotation: Rotation | null): { chip: strin
   return { chip, tone: version === rotation.newVersion ? "ok" : "pending" };
 }
 
+function heldVersion(binding: Binding, rotation: Rotation | null): string | undefined {
+  const proof = rotation?.bindings.find((item) => refName(item.externalSecret) === refName(binding.externalSecret));
+  return (rotation ? proof?.version : binding.syncedVersion) || undefined;
+}
+
 // The verifier grades no proof for a workload that holds no copy of the value.
 function skippedChip(credential: Credential, workload: ObjectRef): string | undefined {
   const entries = credential.bindings.flatMap((binding) => binding.consumers)
@@ -133,14 +154,15 @@ function groupByParent(bindings: Binding[]): Array<{ parent?: ObjectRef; binding
 
 export function buildResourceMap(credential: Credential, rotation: Rotation | null): ResourceMap {
   const hasParent = credential.bindings.some((binding) => binding.parent);
-  const col = { store: 0, cluster: 1, external: hasParent ? 2 : 1, secret: hasParent ? 3 : 2, workload: hasParent ? 4 : 3 };
+  const hasPods = credential.bindings.some((binding) => binding.consumers.some((consumer) => (consumer.pods?.length ?? 0) > 0));
+  const col = { store: 0, cluster: 1, external: hasParent ? 2 : 1, secret: hasParent ? 3 : 2, workload: hasParent ? 4 : 3, pod: hasParent ? 5 : 4 };
   const nodes: MapNode[] = [];
   const edges: MapEdge[] = [];
   const storeId = "store";
   const store = storeState(rotation);
   const storeNode: MapNode = {
     id: storeId, kind: "store", label: "Remote key", name: credential.key.key, meta: credential.key.storeRef,
-    ...store, column: col.store, row: 0, span: 1,
+    ...store, version: rotation?.newVersion, since: rotation?.newVersion ? rotation.t0 : undefined, column: col.store, row: 0, span: 1,
   };
   nodes.push(storeNode);
 
@@ -156,23 +178,26 @@ export function buildResourceMap(credential: Credential, rotation: Rotation | nu
     if (group.parent) {
       parentNode = {
         id: `ces:${refName(group.parent)}`, parent: storeId, kind: "cluster", label: "ClusterExternalSecret",
-        name: group.parent.name, meta: "Cluster scoped", chip: "", tone: "idle", column: col.cluster, row, span: 1,
+        name: group.parent.name, meta: "Cluster scoped", chip: "", tone: "idle", target: { parent: group.parent }, column: col.cluster, row, span: 1,
       };
       nodes.push(parentNode);
     }
 
     for (const binding of group.bindings) {
+      const index = credential.bindings.indexOf(binding);
       const es = binding.externalSecret;
       const esName = refName(es);
       const state = bindingState(binding, rotation);
       const esNode: MapNode = {
         id: `es:${esName}`, parent: parentNode?.id ?? storeId, kind: "external", label: es.kind || "ExternalSecret",
-        name: es.name, meta: es.namespace ? `in ${es.namespace}` : undefined, ...state, column: col.external, row, span: 1,
+        name: es.name, meta: es.namespace ? `in ${es.namespace}` : undefined, ...state, version: binding.syncedVersion, since: binding.syncedAt,
+        target: { binding: index }, column: col.external, row, span: 1,
       };
       const secretName = es.namespace ? `${es.namespace}/${binding.targetSecret}` : binding.targetSecret;
       const secretNode: MapNode = {
         id: `secret:${esName}`, parent: esNode.id, kind: "secret", label: "Secret", name: binding.targetSecret,
-        meta: es.namespace ? `in ${es.namespace}` : undefined, ...secretState(binding, rotation), column: col.secret, row, span: 1,
+        meta: es.namespace ? `in ${es.namespace}` : undefined, ...secretState(binding, rotation), version: heldVersion(binding, rotation), since: heldSince(binding, rotation),
+        target: { binding: index }, column: col.secret, row, span: 1,
       };
       nodes.push(esNode, secretNode);
       children.push({ node: esNode, ref: esName });
@@ -191,11 +216,39 @@ export function buildResourceMap(credential: Credential, rotation: Rotation | nu
           id: `wl:${esName}:${workload.kind}/${refName(workload)}`, parent: secretNode.id, kind: "workload", label: workload.kind,
           name: workload.name, meta: workload.namespace ? `in ${workload.namespace}` : undefined,
           ...workloadState(credential, workload, consumers, rotation),
-          grade: proof?.grade, anchor: consumerAnchor(binding, workload), column: col.workload, row, span: 1,
+          grade: proof?.grade, anchor: consumerAnchor(binding, workload), target: { binding: index, workload }, column: col.workload, row, span: 1,
         };
         nodes.push(workloadNode);
         link(secretNode, workloadNode, workloadNode, `${workload.kind} ${refName(workload)} reads Secret ${secretName} as ${modeChip(consumers).toLowerCase()}`);
-        row += 1;
+        const pods = consumers.find((item) => item.pods?.length)?.pods ?? [];
+        const reader = consumers.find((item) => item.mode !== "volume") ?? consumers[0];
+        const since = heldSince(binding, rotation);
+        const shown = pods.length > PODS_SHOWN ? pods.slice(0, PODS_SHOWN - 1) : pods;
+        shown.forEach((pod, offset) => {
+          const value = podValue(pod, reader, since);
+          const health = podHealth(pod);
+          const podNode: MapNode = {
+            id: `pod:${esName}:${workload.namespace ?? ""}/${pod.name}`, parent: workloadNode.id, kind: "pod", label: "Pod", name: pod.name,
+            short: pod.name.startsWith(`${workload.name}-`) ? pod.name.slice(workload.name.length + 1) : undefined,
+            meta: pod.restarts ? `${pod.restarts} ${pod.restarts === 1 ? "restart" : "restarts"}` : undefined,
+            chip: value === "stale" || value === "current" ? `${health.label}, ${podValueLabels[value].toLowerCase()}` : health.label,
+            tone: podTone(pod, value), since: pod.startedAt, target: { binding: index, workload, pod }, column: col.pod, row: row + offset, span: 1,
+          };
+          nodes.push(podNode);
+          link(workloadNode, podNode, podNode, `${workload.kind} ${refName(workload)} runs pod ${pod.name}`);
+        });
+        if (shown.length < pods.length) {
+          const rest = pods.length - shown.length;
+          const moreNode: MapNode = {
+            id: `more:${esName}:${workload.kind}/${refName(workload)}`, parent: workloadNode.id, kind: "more", label: "Pods",
+            name: `${rest} more`, chip: "See the Pods tab", tone: "idle", target: { binding: index, workload }, column: col.pod, row: row + shown.length, span: 1,
+          };
+          nodes.push(moreNode);
+          link(workloadNode, moreNode, moreNode, `${workload.kind} ${refName(workload)} runs ${rest} more pods`);
+        }
+        const height = Math.max(1, shown.length + (shown.length < pods.length ? 1 : 0));
+        workloadNode.span = height;
+        row += height;
       }
       if (row === start) row += 1;
       esNode.row = secretNode.row = start;
@@ -223,9 +276,58 @@ export function buildResourceMap(credential: Credential, rotation: Rotation | nu
   // Edges in the order a reader follows them: left to right, top to bottom.
   const order = new Map(nodes.map((node) => [node.id, node.column * 1000 + node.row]));
   edges.sort((a, b) => (order.get(a.to) ?? 0) - (order.get(b.to) ?? 0));
-  return { nodes, edges, columns: col.workload + 1, rows };
+  return { nodes, edges, columns: (hasPods ? col.pod : col.workload) + 1, rows };
 }
 
 export function childrenOf(map: ResourceMap, id: string): MapNode[] {
   return map.nodes.filter((node) => node.parent === id);
+}
+
+export interface TreeFilter {
+  query: string;
+  kind: NodeKind | "all";
+  onlyFailing: boolean;
+}
+
+export const NO_FILTER: TreeFilter = { query: "", kind: "all", onlyFailing: false };
+
+export interface TreeMatch {
+  active: boolean;
+  matches: Set<string>; // nodes that fit the filter
+  path: Set<string>; // their ancestors, kept so the tree still reads
+}
+
+function fits(node: MapNode, filter: TreeFilter): boolean {
+  if (filter.kind !== "all" && node.kind !== filter.kind && !(filter.kind === "pod" && node.kind === "more")) return false;
+  if (filter.onlyFailing && node.tone !== "failed") return false;
+  const words = filter.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const text = `${node.name} ${node.label} ${node.meta ?? ""} ${node.chip}`.toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+// Which nodes the filter keeps. Nothing is removed from the map: the view dims the rest so the lines stay put.
+export function matchNodes(map: ResourceMap, filter: TreeFilter): TreeMatch {
+  const active = filter.query.trim() !== "" || filter.kind !== "all" || filter.onlyFailing;
+  const matches = new Set<string>();
+  const path = new Set<string>();
+  if (!active) return { active, matches: new Set(map.nodes.map((node) => node.id)), path };
+  const byId = new Map(map.nodes.map((node) => [node.id, node]));
+  for (const node of map.nodes) {
+    if (!fits(node, filter)) continue;
+    matches.add(node.id);
+    for (let up = node.parent ? byId.get(node.parent) : undefined; up; up = up.parent ? byId.get(up.parent) : undefined) path.add(up.id);
+  }
+  for (const id of matches) path.delete(id);
+  return { active, matches, path };
+}
+
+// Kinds that exist in the map, in the order a reader follows them, for the filter select.
+export function kindsIn(map: ResourceMap): Array<{ kind: NodeKind; label: string }> {
+  const order: NodeKind[] = ["store", "cluster", "external", "secret", "workload", "pod"];
+  const seen = new Map<NodeKind, string>();
+  for (const node of map.nodes) {
+    const kind = node.kind === "more" ? "pod" : node.kind;
+    if (!seen.has(kind)) seen.set(kind, kind === "pod" ? "Pod" : node.label);
+  }
+  return order.filter((kind) => seen.has(kind)).map((kind) => ({ kind, label: seen.get(kind)! }));
 }

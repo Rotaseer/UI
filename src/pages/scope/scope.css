@@ -1,0 +1,28 @@
+.scope-view .scope-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.scope-view .status-detail { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.scope-panel { margin-top: 16px; }
+.scope-panel[hidden] { display: none; }
+.scope-note { margin-bottom: 12px; color: var(--graphite); font-size: var(--t-sm); }
+.scope-table { width: 100%; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.scope-table th { padding: 10px 16px; text-align: left; background: var(--mineral); border-bottom: 1px solid var(--rule); }
+.scope-table td { padding: 10px 16px; font-size: var(--t-sm); vertical-align: middle; border-bottom: 1px solid var(--rule-soft); }
+.scope-table tr:last-child td { border-bottom: 0; }
+.scope-table td:first-child { font-weight: 600; }
+.mark { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-sm); font-weight: 700; }
+.mark-yes { color: var(--verdigris); }
+.mark-no { color: var(--carmine); }
+.scope-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.scope-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: var(--t-sm); background: var(--paper); border: 1px solid var(--rule); border-radius: 999px; }
+.scope-chip .status-icon { color: var(--verdigris); }
+.scope-kv { margin-top: 12px; }
+@media (max-width: 760px) {
+  .scope-view .scope-strip { grid-template-columns: minmax(0, 1fr); }
+}
+
+.actions-panel { margin: var(--s-4) 0; padding: var(--s-4); background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; }
+.actions-title { margin-bottom: var(--s-2); font-size: var(--t-lg); font-weight: 700; }
+.actions-state { display: flex; align-items: center; gap: var(--s-2); }
+.actions-facts { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); margin: var(--s-3) 0; }
+.actions-facts dt { color: var(--quiet); font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+.actions-facts dd { margin: 0; }
+.actions-enable { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--rule-soft); }
