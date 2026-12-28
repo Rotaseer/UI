@@ -86,6 +86,22 @@ describe("live app", () => {
     expect(page.querySelector(".story")).toBeNull();
   });
 
+  it("collapses the sidebar and remembers it", async () => {
+    mockAPI();
+    window.localStorage.removeItem("rotaseer.sidebar");
+    const page = await open("");
+    const toggle = page.querySelector<HTMLButtonElement>(".sidebar-toggle")!;
+    expect(page.querySelector(".shell")!.classList.contains("collapsed")).toBe(false);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => toggle.click());
+    expect(page.querySelector(".shell")!.classList.contains("collapsed")).toBe(true);
+    expect(toggle.getAttribute("aria-label")).toBe("Expand sidebar");
+    expect(page.querySelector("nav a")!.getAttribute("title")).toBe("Overview");
+    expect(window.localStorage.getItem("rotaseer.sidebar")).toBe("collapsed");
+    await act(async () => toggle.click());
+    expect(window.localStorage.getItem("rotaseer.sidebar")).toBe("open");
+  });
+
   it("routes to filtered secrets, a source and a SyncedSecret", async () => {
     mockAPI();
     const page = await open("#/secrets?namespace=checkout");

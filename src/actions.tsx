@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { Icon } from "./icons";
 
 // Dashboard actions. The server runs every change as the signed in person, so
 // their Kubernetes RBAC decides. Each button first asks for a dry run and shows
@@ -92,13 +93,14 @@ export function useMe(enabled: boolean): Me {
 export function SessionChip() {
   const me = useContext(SessionContext);
   if (!me.actions) return null;
-  if (!me.signedIn) return <a className="button small" href="/auth/login">Sign in</a>;
+  if (!me.signedIn) return <a className="button small sign-in" href="/auth/login" title="Sign in"><Icon name="signIn" /><span className="nav-label">Sign in</span></a>;
   const signOut = async () => {
     await fetch("/auth/logout", { method: "POST", credentials: "same-origin", headers: { "X-Rotaseer-Csrf": me.csrf ?? "" } });
     window.location.reload();
   };
   return (
     <span className="session-chip">
+      <span className="session-avatar" aria-hidden="true" title={me.user}>{(me.user ?? "?").charAt(0).toUpperCase()}</span>
       <span className="session-user" title={me.groups?.length ? `Groups: ${me.groups.join(", ")}` : undefined}>{me.user}</span>
       <button type="button" className="button small" onClick={signOut}>Sign out</button>
     </span>
