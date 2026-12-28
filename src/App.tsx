@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { SessionContext, useMe } from "./actions";
 import {
-  DEMO_MODE, fetchCredential, fetchInventory, fetchSecretDetail, fetchSettings,
+  ApiError, DEMO_MODE, fetchCredential, fetchInventory, fetchSecretDetail, fetchSettings,
   type CredentialDetail, type Inventory, type SecretDetail as SecretDetailData,
 } from "./api";
 import { CliPage } from "./CliPage";
@@ -64,7 +64,8 @@ const REFRESH_MS = 30_000;
 // The text of an API 404.
 const NOT_IN_SNAPSHOT = /not in the current snapshot/i;
 
-// Loads data for a key and reloads it on an interval, keeping the last good data meanwhile.
+// Loads data for a key and reloads it on an interval. When a reload fails it keeps the last
+// good data and the error together, so the shell can say the data is old. A 404 drops the data.
 function useLive<T>(load: ((signal: AbortSignal) => Promise<T>) | null, key: string) {
   const [state, setState] = useState<{ key: string; data?: T; error?: string; at?: number }>({ key });
   const [tick, setTick] = useState(0);
@@ -85,8 +86,10 @@ function useLive<T>(load: ((signal: AbortSignal) => Promise<T>) | null, key: str
       .then((data) => setState({ key, data, at: Date.now() }))
       .catch((reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError") return;
-        const error = reason instanceof Error ? reason.message : "The API could not be reached.";
-        setState((previous) => (previous.key === key && previous.data !== undefined ? previous : { key, error }));
+        // fetch throws a TypeError with browser wording when the server cannot be reached.
+        const error = reason instanceof Error && !(reason instanceof TypeError) ? reason.message : "The server could not be reached.";
+        const gone = reason instanceof ApiError && reason.status === 404;
+        setState((previous) => (previous.key === key && previous.data !== undefined && !gone ? { ...previous, error } : { key, error }));
       });
     return () => controller.abort();
   }, [key, tick, load === null]);
@@ -305,6 +308,8 @@ function Shell() {
   const crumbs = crumbsFor(route, credentialName);
   const refreshedAt = Math.max(0, ...[inventory.at, settings.at, detail.at, secretDetail.at].map((value) => value ?? 0));
   const away = !(route.page === "credential" && story && route.id === story.credentialId);
+  const staleError = [inventory, settings, detail, secretDetail].find((item) => item.data !== undefined && item.error)?.error;
+  const refresh = () => window.dispatchEvent(new Event("rotaseer:refresh"));
   return (
     <div className={collapsed ? "shell collapsed" : "shell"} data-density={density}>
       <a className="skip-link" href="#content" onClick={(event) => { event.preventDefault(); document.getElementById("content")?.focus(); }}>Skip to content</a>
@@ -328,15 +333,16 @@ function Shell() {
               );
             })}
           </nav>
-          <ScopeChip settings={currentSettings} demo={DEMO_MODE} error={settings.error} />
+          <ScopeChip settings={currentSettings} demo={DEMO_MODE} error={settings.error ?? staleError} />
           <button type="button" className="sidebar-toggle" onClick={toggleSidebar} aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             <Icon name={collapsed ? "expand" : "collapse"} /><span className="nav-label">Collapse</span>
           </button>
         </div>
       </header>
       <div className="workspace">
-        <AppBar crumbs={crumbs} refreshedAt={refreshedAt} demo={DEMO_MODE} density={density} onDensity={setDensity} onRefresh={() => window.dispatchEvent(new Event("rotaseer:refresh"))} onHelp={() => setSheet(true)} />
+        <AppBar crumbs={crumbs} refreshedAt={refreshedAt} demo={DEMO_MODE} density={density} onDensity={setDensity} onRefresh={refresh} onHelp={() => setSheet(true)} />
         {fixture && <StoryBar steps={fixture.story} index={step} onChange={changeStep} away={away} />}
+        {staleError && <StaleNotice error={staleError} onRetry={refresh} />}
         <main id="content" tabIndex={-1}>{route.page !== "credential" && <OperationNotices />}{content}</main>
       </div>
       {sheet && <ShortcutSheet onClose={() => setSheet(false)} />}
@@ -357,6 +363,16 @@ function ScopeChip({ settings, demo, error }: { settings?: Settings; demo: boole
       <span className="scope-part">No values</span>
       {demo && <span className="scope-demo">Demo data</span>}
     </a>
+  );
+}
+
+// A reload failed after a good one. The page keeps the old data, so say it is old.
+function StaleNotice({ error, onRetry }: { error: string; onRetry: () => void }) {
+  return (
+    <div className="stale-notice" role="alert">
+      <p><strong>Could not refresh.</strong> The data below is from the last refresh and may be out of date. {error}</p>
+      <button type="button" className="button small" onClick={onRetry}>Retry</button>
+    </div>
   );
 }
 

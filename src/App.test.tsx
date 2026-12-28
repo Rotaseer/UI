@@ -64,6 +64,43 @@ describe("live app", () => {
     await expect(fetchCredential(id)).rejects.toThrow("The API returned 500.");
   });
 
+  it("says the data is old when a reload fails, and clears it once the server answers", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const spy = mockAPI();
+    const page = await open("#/");
+    expect(page.querySelector(".scope-state")!.textContent).toBe("Connected");
+    expect(page.querySelector(".stale-notice")).toBeNull();
+
+    spy.mockImplementation(async () => { throw new TypeError("Failed to fetch"); });
+    await act(async () => vi.advanceTimersByTime(30_000));
+    await act(async () => {});
+    expect(page.querySelector(".stale-notice")!.textContent).toContain("Could not refresh");
+    expect(page.querySelector(".stale-notice")!.textContent).toContain("The server could not be reached.");
+    expect(page.querySelector(".stale-notice")!.textContent).not.toContain("Failed to fetch");
+    expect(page.querySelector(".stale-notice")!.getAttribute("role")).toBe("alert");
+    expect(page.querySelector(".scope-state")!.textContent).toBe("Not connected");
+    expect(page.querySelector("main")!.textContent).toContain("Needs attention");
+
+    spy.mockRestore();
+    mockAPI();
+    await act(async () => page.querySelector<HTMLButtonElement>(".stale-notice button")!.click());
+    await act(async () => {});
+    expect(page.querySelector(".stale-notice")).toBeNull();
+    expect(page.querySelector(".scope-state")!.textContent).toBe("Connected");
+  });
+
+  it("drops a credential the server no longer has instead of showing it as old", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const spy = mockAPI();
+    const page = await open(`#/credentials/${id}`);
+    expect(page.querySelector("h1")!.textContent).toContain("orders-db");
+    spy.mockImplementation(async (input) => (String(input).includes("/credentials/") ? reply(404) : reply(200, fixture.settings)));
+    await act(async () => vi.advanceTimersByTime(30_000));
+    await act(async () => {});
+    expect(page.textContent).toContain("Back to Credentials");
+    expect(page.querySelector(".stale-notice")).toBeNull();
+  });
+
   it("keeps the last rotation when a reload fails", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     let status = 200;
