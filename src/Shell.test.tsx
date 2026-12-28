@@ -20,6 +20,7 @@ function mockAPI() {
     if (url.endsWith("/rotation")) return reply(404);
     if (url.endsWith("/plan")) return reply(200, { plan: fixture.details[detail![1]].plan });
     if (detail) return reply(200, { credential: fixture.details[detail[1]] });
+    if (url.startsWith("/api/v1/credentials/details")) return list(Object.values(fixture.details));
     if (url.startsWith("/api/v1/credentials")) return list(fixture.credentials);
     if (url.startsWith("/api/v1/sources")) return list(fixture.sources);
     if (url.startsWith("/api/v1/secrets")) return list(fixture.secrets);

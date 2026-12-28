@@ -1,21 +1,39 @@
 import { useEffect, useMemo, useState } from "react";
-import { getJSON } from "../api";
+import { ApiError, fetchAll, getJSON } from "../api";
 import type { Credential, CredentialSummary } from "../types";
 
 // The list pages show pods, rollout and Sync targets for each credential. Those live in the
-// credential detail, so this loads them next to the inventory, a few at a time.
+// credential detail, so this loads them next to the inventory, all in one paged request.
 
-export const DETAIL_LIMIT = 40;
 const PARALLEL = 6;
 
 export interface Details {
   details: Record<string, Credential>;
-  // True once every credential asked for has an answer, so a count made from it is whole.
+  // True once every credential asked for has its detail, so a count made from it is whole.
   complete: boolean;
 }
 
 export function idsToLoad(credentials: CredentialSummary[] | undefined): string[] {
-  return (credentials ?? []).filter((item) => item.bindingCount > 0).slice(0, DETAIL_LIMIT).map((item) => item.id);
+  return (credentials ?? []).filter((item) => item.bindingCount > 0).map((item) => item.id);
+}
+
+// A server older than the details route answers it as an unknown or invalid credential id.
+function noDetailsRoute(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 400);
+}
+
+async function oneByOne(ids: string[], signal: AbortSignal, found: Record<string, Credential>, progress: () => void): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < ids.length && !signal.aborted) {
+      const id = ids[next++];
+      try {
+        found[id] = (await getJSON<{ credential: Credential }>(`/api/v1/credentials/${encodeURIComponent(id)}`, signal)).credential;
+      } catch { /* a missing detail leaves the row without pod data and the set incomplete */ }
+      progress();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, ids.length) }, worker));
 }
 
 export function useCredentialDetails(credentials: CredentialSummary[] | undefined, enabled: boolean, refreshKey?: number): Details {
@@ -31,23 +49,19 @@ export function useCredentialDetails(credentials: CredentialSummary[] | undefine
     }
     const controller = new AbortController();
     const found: Record<string, Credential> = {};
-    let answered = 0;
-    let next = 0;
-    const finish = () => {
-      answered += 1;
+    const publish = () => {
       if (controller.signal.aborted) return;
-      setState((previous) => ({ details: { ...previous.details, ...found }, complete: answered >= ids.length }));
+      setState((previous) => ({ details: { ...previous.details, ...found }, complete: ids.every((id) => id in found) }));
     };
-    const worker = async () => {
-      while (next < ids.length && !controller.signal.aborted) {
-        const id = ids[next++];
-        try {
-          found[id] = (await getJSON<{ credential: Credential }>(`/api/v1/credentials/${encodeURIComponent(id)}`, controller.signal)).credential;
-        } catch { /* a missing detail leaves the row without pod data */ }
-        finish();
+    void (async () => {
+      try {
+        for (const credential of await fetchAll<Credential>("/api/v1/credentials/details", controller.signal)) found[credential.id] = credential;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (noDetailsRoute(error)) await oneByOne(ids, controller.signal, found, publish);
       }
-    };
-    for (let index = 0; index < Math.min(PARALLEL, ids.length); index += 1) void worker();
+      publish();
+    })();
     return () => controller.abort();
   }, [idsKey, refreshKey, enabled, credentials === undefined]);
 
