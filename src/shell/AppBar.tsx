@@ -40,7 +40,8 @@ export function AppBar({ crumbs, refreshedAt, demo, density, onDensity, onRefres
         <ol>{crumbs.map((crumb, index) => <li key={index} aria-current={index === crumbs.length - 1 ? "page" : undefined}>{crumb.href ? <a href={crumb.href}>{crumb.label}</a> : crumb.label}</li>)}</ol>
       </nav>
       <div className="appbar-end">
-        <span className="appbar-refreshed" role="status">{refreshedText(demo, refreshedAt)}</span>
+        {/* Not a live region: it changes on every poll and a screen reader would read it out each time. */}
+        <span className="appbar-refreshed">{refreshedText(demo, refreshedAt)}</span>
         {!demo && (
           <button type="button" className="appbar-icon appbar-refresh" aria-label="Refresh now" title="Refresh now" onClick={onRefresh}><Icon name="refresh" /></button>
         )}

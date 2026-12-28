@@ -60,6 +60,9 @@ describe("AppBar", () => {
     expect(container.querySelector(".session-user")!.textContent).toBe("Simulated session");
     expect(container.querySelector(".appbar-refresh")).toBeNull();
     expect(container.querySelector(".appbar-refreshed")!.textContent).toBe("Demo data");
+    const refreshed = container.querySelector(".appbar-refreshed")!;
+    // It changes on every poll, so it must not be announced.
+    expect(refreshed.closest("[role=status], [aria-live]:not([aria-live=off])")).toBeNull();
   });
 
   it("refreshes, toggles density and opens the shortcut list", () => {
