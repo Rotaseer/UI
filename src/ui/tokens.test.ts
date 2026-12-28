@@ -68,3 +68,24 @@ describe("theme tokens", () => {
     expect(css).toMatch(/\.editor-text \{[^}]*font-size: var\(--t-xs\)/);
   });
 });
+
+// jsdom has no layout, so the drawer scroll rules are checked in the CSS. The footer
+// must not depend on sticky offsets that match the drawer padding.
+describe("side drawer layout", () => {
+  const rule = (selector: string) => {
+    const match = css.match(new RegExp(`^${selector.replace(".", "\\.")} \\{([^}]*)\\}`, "m"));
+    return match ? match[1] : "";
+  };
+
+  it("scrolls the body and not the whole drawer", () => {
+    expect(rule(".drawer")).toMatch(/overflow: hidden/);
+    expect(rule(".drawer-scroll")).toMatch(/overflow-y: auto/);
+    expect(rule(".drawer-scroll")).toMatch(/min-height: 0/);
+  });
+
+  it("keeps the footer in the flow at the bottom, without sticky offsets", () => {
+    const foot = rule(".drawer-foot");
+    expect(foot).toMatch(/flex: none/);
+    expect(foot).not.toMatch(/sticky|margin|bottom:/);
+  });
+});

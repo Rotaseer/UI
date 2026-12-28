@@ -52,6 +52,16 @@ describe("ActionPanel", () => {
   const button = (text: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === text);
   const rowNames = () => [...container.querySelectorAll(".ap-name")].map((node) => node.textContent);
 
+  it("keeps Confirm and Cancel out of the scrolling body with many targets", async () => {
+    const many: ActionTarget[] = Array.from({ length: 12 }, (_, index) => ({ kind: "SyncedSecret", namespace: "billing", name: `bulk-${index + 1}`, state: "Out of date" }));
+    setup({ list: many });
+    await flush();
+    expect(container.querySelectorAll(".ap-table tbody tr")).toHaveLength(12);
+    const foot = container.querySelector(".drawer-foot")!;
+    expect(container.querySelector(".drawer-scroll")!.contains(foot)).toBe(false);
+    expect([...foot.querySelectorAll("button")].map((item) => item.textContent)).toEqual(["Confirm sync for 12", "Cancel"]);
+  });
+
   it("runs a dry run for each target that is not GitOps managed", async () => {
     const { calls } = setup();
     await flush();

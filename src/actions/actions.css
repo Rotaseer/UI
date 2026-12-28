@@ -67,7 +67,6 @@ a.mode-chip:hover { color: var(--ink); border-color: var(--graphite); }
 /* Drawers that edit or run several objects */
 .drawer-wide { width: min(46rem, 100vw); }
 .drawer-body { display: grid; flex: 1; gap: var(--s-4); align-content: start; min-width: 0; }
-.drawer-foot { position: sticky; bottom: -28px; z-index: 1; margin: auto -22px -28px; padding: var(--s-3) 22px; background: var(--paper); border-top: 1px solid var(--rule-soft); }
 .action-confirm.inline { display: grid; gap: var(--s-2); }
 
 /* Action panel */

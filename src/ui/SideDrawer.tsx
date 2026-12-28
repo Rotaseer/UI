@@ -10,6 +10,8 @@ interface Props {
   tone?: string;
   // A wider panel for editors and tables.
   wide?: boolean;
+  // Buttons that stay at the bottom while the body scrolls above them.
+  footer?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }
@@ -25,7 +27,7 @@ export function closesOnEscape(event: Pick<KeyboardEvent, "key" | "target" | "de
 }
 
 // The side panel shell: focus goes to the heading on open and back to the opener on close.
-export function SideDrawer({ focusKey, icon, kind, title, tone = "idle", wide = false, onClose, children }: Props) {
+export function SideDrawer({ focusKey, icon, kind, title, tone = "idle", wide = false, footer, onClose, children }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<Element | null>(document.activeElement);
   const close = useRef(onClose);
@@ -46,17 +48,20 @@ export function SideDrawer({ focusKey, icon, kind, title, tone = "idle", wide = 
 
   return (
     <aside className={wide ? "drawer drawer-wide" : "drawer"} aria-labelledby="drawer-title">
-      <header className="drawer-head">
-        {icon && <span className={`drawer-icon node-tone-${tone}`}>{icon}</span>}
-        <div className="drawer-title">
-          <span className="drawer-kind">{kind}</span>
-          <h2 id="drawer-title" tabIndex={-1} ref={heading}>{title}</h2>
-        </div>
-        <button type="button" className="drawer-close" onClick={onClose} aria-label="Close details">
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-        </button>
-      </header>
-      {children}
+      <div className="drawer-scroll">
+        <header className="drawer-head">
+          {icon && <span className={`drawer-icon node-tone-${tone}`}>{icon}</span>}
+          <div className="drawer-title">
+            <span className="drawer-kind">{kind}</span>
+            <h2 id="drawer-title" tabIndex={-1} ref={heading}>{title}</h2>
+          </div>
+          <button type="button" className="drawer-close" onClick={onClose} aria-label="Close details">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          </button>
+        </header>
+        {children}
+      </div>
+      {footer && <footer className="drawer-foot">{footer}</footer>}
     </aside>
   );
 }

@@ -378,7 +378,21 @@ export function EditDrawer({ kind, namespace, name, namespaces, onClose }: EditP
   const cli = applyCommand(kind, targetNs, targetName || "NAME");
 
   return (
-    <SideDrawer focusKey={`edit-${kind}-${name ?? "new"}`} icon={<Icon name="edit" />} kind={creating ? "New object" : kind} title={title} wide onClose={onClose}>
+    <SideDrawer focusKey={`edit-${kind}-${name ?? "new"}`} icon={<Icon name="edit" />} kind={creating ? "New object" : kind} title={title} wide onClose={onClose}
+      footer={<>
+        {phase.step === "confirm" && phase.result.outcome === "allowed" && !phase.result.managed && (
+          <button type="button" className="button small primary" onClick={() => apply(phase.result.resourceVersion ?? "")}>Confirm</button>
+        )}
+        {phase.step === "confirm" && phase.result.outcome === "conflict" && !phase.result.managed && /conflict with/.test(phase.result.diff ?? "") && (
+          <button type="button" className="button small" onClick={() => check(true)}>Take over these fields</button>
+        )}
+        {phase.step === "confirm" && <button type="button" className="button small" onClick={() => { setTakeOver(false); setPhase({ step: "editing" }); }}>Back to edit</button>}
+        {(phase.step === "editing" || busy) && (
+          <button type="button" className="button small primary" onClick={() => check()} disabled={busy} aria-disabled={busy}>{phase.step === "checking" ? "Checking" : phase.step === "applying" ? "Applying" : "Check change"}</button>
+        )}
+        <button type="button" className="button small" onClick={onClose} disabled={busy}>{phase.step === "done" ? "Close" : "Cancel"}</button>
+      </>}
+    >
       <div className="drawer-body" role="group" aria-label={creating ? `New ${kind}` : `Edit ${kind}`}>
         {mode === "simulated" && <p className="sim-note">{SIMULATED_NOTE}</p>}
         {phase.step === "loading" && <p className="sub" role="status">Loading the manifest.</p>}
@@ -415,19 +429,6 @@ export function EditDrawer({ kind, namespace, name, namespaces, onClose }: EditP
             <CliBlock command={cli.command} output={cli.output} label="Same in your terminal" />
           </div>
         )}
-        <div className="action-buttons drawer-foot">
-          {phase.step === "confirm" && phase.result.outcome === "allowed" && !phase.result.managed && (
-            <button type="button" className="button small primary" onClick={() => apply(phase.result.resourceVersion ?? "")}>Confirm</button>
-          )}
-          {phase.step === "confirm" && phase.result.outcome === "conflict" && !phase.result.managed && /conflict with/.test(phase.result.diff ?? "") && (
-            <button type="button" className="button small" onClick={() => check(true)}>Take over these fields</button>
-          )}
-          {phase.step === "confirm" && <button type="button" className="button small" onClick={() => { setTakeOver(false); setPhase({ step: "editing" }); }}>Back to edit</button>}
-          {(phase.step === "editing" || busy) && (
-            <button type="button" className="button small primary" onClick={() => check()} disabled={busy} aria-disabled={busy}>{phase.step === "checking" ? "Checking" : phase.step === "applying" ? "Applying" : "Check change"}</button>
-          )}
-          <button type="button" className="button small" onClick={onClose} disabled={busy}>{phase.step === "done" ? "Close" : "Cancel"}</button>
-        </div>
       </div>
     </SideDrawer>
   );

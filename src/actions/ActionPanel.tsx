@@ -126,7 +126,16 @@ export function ActionPanel({ title, action, targets, onClose }: Props) {
   const staleCount = targets.filter(isOutOfDate).length;
 
   return (
-    <SideDrawer focusKey={`panel-${action}-${signature}`} icon={<Icon name={action === "sync" ? "sync" : "restart"} />} kind={verb} title={title} wide onClose={onClose}>
+    <SideDrawer focusKey={`panel-${action}-${signature}`} icon={<Icon name={action === "sync" ? "sync" : "restart"} />} kind={verb} title={title} wide onClose={onClose}
+      footer={<>
+        {enabled && stage === "review" && (
+          <button type="button" className="button small primary" onClick={confirm} disabled={runnable.length === 0 || waiting} aria-disabled={runnable.length === 0 || waiting}>
+            {waiting ? "Checking" : `Confirm ${verb.toLowerCase()} for ${runnable.length}`}
+          </button>
+        )}
+        <button type="button" className="button small" onClick={onClose} disabled={stage === "running"}>{stage === "finished" ? "Done" : "Cancel"}</button>
+      </>}
+    >
       <div className="drawer-body ap">
         {mode === "simulated" && <p className="sim-note">{SIMULATED_NOTE}</p>}
         {!enabled && <ActionReason mode={mode} reason={reason} />}
@@ -187,14 +196,6 @@ export function ActionPanel({ title, action, targets, onClose }: Props) {
             )}
           </>
         )}
-        <div className="action-buttons drawer-foot">
-          {enabled && stage === "review" && (
-            <button type="button" className="button small primary" onClick={confirm} disabled={runnable.length === 0 || waiting} aria-disabled={runnable.length === 0 || waiting}>
-              {waiting ? "Checking" : `Confirm ${verb.toLowerCase()} for ${runnable.length}`}
-            </button>
-          )}
-          <button type="button" className="button small" onClick={onClose} disabled={stage === "running"}>{stage === "finished" ? "Done" : "Cancel"}</button>
-        </div>
       </div>
     </SideDrawer>
   );

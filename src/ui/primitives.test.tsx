@@ -169,6 +169,20 @@ describe("primitives", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("SideDrawer keeps the footer outside the scrolling body", () => {
+    render(<SideDrawer focusKey="x" kind="Sync" title="12 objects" footer={<button type="button">Confirm</button>} onClose={() => undefined}><p>rows</p></SideDrawer>);
+    const aside = container.querySelector("aside")!;
+    const scroll = aside.querySelector(".drawer-scroll")!;
+    const foot = aside.querySelector(".drawer-foot")!;
+    expect([...aside.children]).toEqual([scroll, foot]);
+    expect(scroll.contains(foot)).toBe(false);
+    expect(foot.textContent).toBe("Confirm");
+    act(() => root.unmount());
+    container.remove();
+    render(<SideDrawer focusKey="x" kind="Pod" title="api-1" onClose={() => undefined}>body</SideDrawer>);
+    expect(container.querySelector(".drawer-foot")).toBeNull();
+  });
+
   it("SideDrawer can be wide", () => {
     render(<SideDrawer focusKey="x" kind="Edit" title="orders" wide onClose={() => undefined}>body</SideDrawer>);
     expect(container.querySelector("aside")!.className).toBe("drawer drawer-wide");
