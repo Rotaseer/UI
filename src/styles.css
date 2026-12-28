@@ -218,6 +218,9 @@ main:focus, h1:focus { outline: none; }
 .brand { display: inline-flex; align-items: center; gap: 10px; padding: 0 8px; color: var(--console-strong); font-size: var(--t-lg); font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
 .brand .logo-mark { color: var(--accent-on-dark); }
 .logo-mark { flex: none; }
+.logo-core { fill: var(--ink); }
+/* The sidebar is --console, the same dark as --ink in the light theme. */
+.brand .logo-core { fill: var(--console-strong); }
 .topbar nav { display: flex; flex-direction: column; gap: 2px; }
 .topbar nav a { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; color: var(--console-muted); font-size: var(--t-sm); font-weight: 600; text-decoration: none; border-radius: 6px; border-left: 3px solid transparent; }
 .topbar nav a:hover { color: var(--console-strong); background: var(--console-hover); }

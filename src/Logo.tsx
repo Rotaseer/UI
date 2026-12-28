@@ -20,7 +20,7 @@ export function LogoMark({ size = 28, title }: LogoMarkProps) {
       {labelled && <title>{title}</title>}
       <path d="M23.66 9.57A10 10 0 1 1 12.58 6.60" fill="none" stroke="var(--verdigris)" strokeWidth="4" />
       <path d="M11.28 3.03L17.70 6.15L13.88 10.17Z" fill="var(--verdigris)" />
-      <circle cx="16" cy="16" r="4.5" fill="var(--ink)" />
+      <circle className="logo-core" cx="16" cy="16" r="4.5" />
     </svg>
   );
 }
