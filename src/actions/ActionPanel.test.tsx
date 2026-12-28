@@ -70,6 +70,12 @@ describe("ActionPanel", () => {
     expect(container.textContent).toContain("3 of 4 selected");
   });
 
+  it("says who the change runs as, like every other confirm", async () => {
+    setup();
+    await flush();
+    expect(container.textContent).toContain("Runs as ana@example.com.");
+  });
+
   it("blocks a GitOps managed row", async () => {
     setup();
     await flush();
@@ -139,6 +145,7 @@ describe("ActionPanel", () => {
     expect(run).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(container.textContent).toContain("Actions are off on this server");
+    expect(container.textContent).not.toContain("Runs as");
     expect(button("Cancel")).toBeDefined();
     expect([...container.querySelectorAll("button")].some((b) => b.textContent!.startsWith("Confirm"))).toBe(false);
   });

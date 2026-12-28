@@ -137,7 +137,7 @@ export function ActionPanel({ title, action, targets, onClose }: Props) {
       </>}
     >
       <div className="drawer-body ap">
-        {mode === "simulated" && <p className="sim-note">{SIMULATED_NOTE}</p>}
+        {mode === "simulated" ? <p className="sim-note">{SIMULATED_NOTE}</p> : enabled && <p className="sub">Runs as {user}.</p>}
         {!enabled && <ActionReason mode={mode} reason={reason} />}
         {targets.length === 0 ? (
           <EmptyState title={`Nothing to ${action}`}>No objects were passed to this panel.</EmptyState>
