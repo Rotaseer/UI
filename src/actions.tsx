@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { applyCommand, describeCommand, restartCommand, syncCommand, type CliCommand } from "./actions/commands";
+import { applyCommand, asOutcome, describeCommand, restartCommand, syncCommand, type CliCommand } from "./actions/commands";
 import { CliBlock, type CliWatch } from "./actions/CliBlock";
 import { SessionContext, NO_ACTIONS, type Me } from "./actions/session";
 import { useActionMode, type ActionMode } from "./actions/useActionMode";
@@ -266,7 +266,7 @@ export function ActionButton({ request, label, onApplied, variant = "quiet", wat
           <p className="pop-title">{phase.result.change || label}</p>
           <p className={phase.result.outcome === "allowed" ? "action-ok" : "action-no"}>{OUTCOME_TEXT[phase.result.outcome]}</p>
           {mode === "simulated" ? <p className="sim-note">{SIMULATED_NOTE}</p> : <p className="sub">Runs as {user}.</p>}
-          <CliBlock command={cli.command} output={cli.output} label="Same in your terminal" watch={watch} />
+          <CliBlock {...asOutcome(cli, phase.result.outcome)} label="Same in your terminal" watch={watch} />
           <div className="action-buttons">
             {phase.result.outcome === "allowed" && <button type="button" className="button small primary" onClick={apply}>Confirm</button>}
             <button type="button" className="button small" onClick={() => setOpen(false)}>Cancel</button>
@@ -375,7 +375,7 @@ export function EditDrawer({ kind, namespace, name, namespaces, onClose }: EditP
     setPhase({ step: "done", result: await runner.run({ ...request(), resourceVersion }, false, csrf) });
   };
   const busy = phase.step === "checking" || phase.step === "applying";
-  const cli = applyCommand(kind, targetNs, targetName || "NAME");
+  const cli = applyCommand(kind, targetNs, targetName || "NAME", { takeOver });
 
   return (
     <SideDrawer focusKey={`edit-${kind}-${name ?? "new"}`} icon={<Icon name="edit" />} kind={creating ? "New object" : kind} title={title} wide onClose={onClose}
@@ -426,7 +426,7 @@ export function EditDrawer({ kind, namespace, name, namespaces, onClose }: EditP
               <span key={i} className={line.startsWith("+ ") ? "diff-add" : line.startsWith("- ") ? "diff-del" : undefined}>{line}{"\n"}</span>
             ))}</pre>}
             {mode === "simulated" ? <p className="sim-note">{SIMULATED_NOTE}</p> : <p className="sub">Runs as {user}.</p>}
-            <CliBlock command={cli.command} output={cli.output} label="Same in your terminal" />
+            <CliBlock {...asOutcome(cli, phase.result.outcome)} label="Same in your terminal" />
           </div>
         )}
       </div>

@@ -224,8 +224,14 @@ describe("dashboard actions", () => {
     await act(async () => button("Edit SyncedSecret")!.click());
     await act(async () => button("Check change")!.click());
     expect(button("Confirm")).toBeUndefined();
+    const terminal = () => container.querySelector(".action-confirm")!.textContent ?? "";
+    expect(terminal()).toContain("kubectl apply --server-side -f orders-db.yaml");
+    expect(terminal()).toContain("Apply failed with conflicts");
+    expect(terminal()).not.toContain("serverside-applied");
     await act(async () => button("Take over these fields")!.click());
     expect(posts[1]).toMatchObject({ dryRun: true, takeOver: true });
+    expect(terminal()).toContain("kubectl apply --server-side --force-conflicts -f orders-db.yaml -n billing");
+    expect(terminal()).toContain("serverside-applied");
     await act(async () => button("Confirm")!.click());
     expect(posts[2]).toMatchObject({ dryRun: false, takeOver: true, resourceVersion: "7" });
     expect(posts[0].takeOver).toBeUndefined();

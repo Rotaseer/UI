@@ -45,12 +45,27 @@ export function restartCommand(kind: string, namespace: string, name: string): C
   };
 }
 
-export function applyCommand(kind: string, namespace: string, name: string): CliCommand {
+/** `takeOver` adds `--force-conflicts`, the flag that takes fields from another field manager. */
+export function applyCommand(kind: string, namespace: string, name: string, { takeOver = false } = {}): CliCommand {
   const target = resource(kind);
   return {
-    command: `kubectl apply --server-side -f ${name}.yaml${scope(namespace)}`,
+    command: `kubectl apply --server-side${takeOver ? " --force-conflicts" : ""} -f ${name}.yaml${scope(namespace)}`,
     output: `${target.group}/${name} serverside-applied`,
   };
+}
+
+const REFUSED: Record<string, string> = {
+  conflict: "error: Apply failed with conflicts. Rerun with --force-conflicts to take over the fields.",
+  forbidden: "Error from server (Forbidden)",
+  not_found: "Error from server (NotFound)",
+  invalid: "Error from server (Invalid)",
+  failed: "Unable to connect to the server",
+  unauthenticated: "error: You must be logged in to the server (Unauthorized)",
+};
+
+/** The same command with the output kubectl prints when the dry run did not allow it. */
+export function asOutcome(cli: CliCommand, outcome: string): CliCommand {
+  return outcome in REFUSED ? { ...cli, output: REFUSED[outcome] } : cli;
 }
 
 export function describeCommand(kind: string, namespace: string, name: string): CliCommand {
