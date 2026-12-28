@@ -102,6 +102,8 @@
 .obj-tile-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--rule-soft); }
 .obj-foot-text { min-width: 0; color: var(--quiet); font-size: var(--t-xs); }
 .obj-actions { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--s-1); }
+/* z-index 1 keeps the buttons above the row link, but it also traps an open popover under sticky headers. */
+.obj-actions:has(.pop, .menu) { z-index: 60; }
 
 /* Dense table, like an Argo CD list */
 .ops-table-wrap:focus-visible { outline: 3px solid var(--verdigris); outline-offset: -3px; }

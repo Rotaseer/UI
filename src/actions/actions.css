@@ -13,7 +13,8 @@
 
 /* Floating panels and menus */
 .pop, .menu { z-index: 60; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 12px 32px var(--shadow-lift); overflow: auto; }
-.pop { display: grid; gap: var(--s-3); align-content: start; padding: var(--s-4); font-size: var(--t-sm); }
+/* A popover often sits in a table cell; it must not take the cell alignment or nowrap. */
+.pop { display: grid; gap: var(--s-3); align-content: start; padding: var(--s-4); font-size: var(--t-sm); text-align: start; white-space: normal; }
 .pop > * { margin: 0; min-width: 0; }
 .pop.action-confirm { border-left: 3px solid var(--ochre); }
 .pop-title { display: flex; align-items: center; gap: var(--s-2); font-weight: 700; font-size: var(--t-md); overflow-wrap: anywhere; }
