@@ -94,7 +94,8 @@ describe("live app", () => {
     const spy = mockAPI();
     const page = await open(`#/credentials/${id}`);
     expect(page.querySelector("h1")!.textContent).toContain("orders-db");
-    spy.mockImplementation(async (input) => (String(input).includes("/credentials/") ? reply(404) : reply(200, fixture.settings)));
+    const before = spy.getMockImplementation()!;
+    spy.mockImplementation(async (input) => (String(input).includes(`/credentials/${id}`) ? reply(404) : before(input)));
     await act(async () => vi.advanceTimersByTime(30_000));
     await act(async () => {});
     expect(page.textContent).toContain("Back to Credentials");
@@ -189,12 +190,12 @@ describe("live app", () => {
     expect(page.querySelector<HTMLAnchorElement>("[aria-labelledby=secret-credentials] a")!.getAttribute("href")).toBe(`#/credentials/${id}`);
   });
 
-  it("shows the CLI page without any API call", async () => {
+  it("shows the CLI page with only the shell calls", async () => {
     const fetch = mockAPI();
     const page = await open("#/cli");
     expect(page.querySelector("h1")!.textContent).toBe("CLI");
-    // Only the session check and the settings, no inventory.
-    expect(fetch.mock.calls.map(([url]) => String(url)).sort()).toEqual(["/api/v1/me", "/api/v1/settings"]);
+    // The page needs nothing; the session, the settings and the inventory for the nav counts are the shell.
+    expect(fetch.mock.calls.map(([url]) => String(url).split("?")[0]).sort()).toEqual(["/api/v1/credentials", "/api/v1/me", "/api/v1/secrets", "/api/v1/settings", "/api/v1/sources"]);
   });
 
   it("never renders a demo value outside the CLI sample", async () => {

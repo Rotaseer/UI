@@ -63,6 +63,13 @@ describe("shell", () => {
     expect(badge("CLI")).toBeNull();
   });
 
+  it.each(["#/credentials/jywg7ybosv6rcfhh", "#/scope", "#/cli"])("shows the nav counts when %s is the first page opened", async (hash) => {
+    mockAPI();
+    const page = await open(hash);
+    const badge = [...page.querySelectorAll("nav a")].find((link) => link.querySelector(".nav-label")!.textContent === "Secrets")!.querySelector(".nav-count");
+    expect(badge?.textContent).toContain(`${fixture.secrets.length} in total`);
+  });
+
   it("shows breadcrumbs, the last refresh time and a refresh button", async () => {
     mockAPI();
     const page = await open("#/credentials");

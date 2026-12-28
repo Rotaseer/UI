@@ -57,8 +57,6 @@ function useDemoClock(active: boolean, history: Array<{ startedAt: string }>, st
   return now;
 }
 
-const INVENTORY_PAGES: Page[] = ["overview", "sources", "source", "secrets", "credentials"];
-
 const REFRESH_MS = 30_000;
 
 // The text of an API 404.
@@ -212,8 +210,8 @@ function Shell() {
     }
   };
 
-  const needsInventory = !fixture && INVENTORY_PAGES.includes(route.page);
-  const inventory = useLive<Inventory>(needsInventory ? fetchInventory : null, "inventory");
+  // Every page loads the inventory: the sidebar counts and failing dots come from it.
+  const inventory = useLive<Inventory>(fixture ? null : fetchInventory, "inventory");
   const settings = useLive<Settings>(fixture ? null : fetchSettings, "settings");
   const detail = useLive<CredentialDetail>(fixture || route.page !== "credential" ? null : (signal) => fetchCredential(route.id, signal), key);
   const secretDetail = useLive<SecretDetailData>(fixture || route.page !== "secret" ? null : (signal) => fetchSecretDetail(route.namespace, route.name, signal), key);
