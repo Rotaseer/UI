@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { SessionContext } from "../actions";
 import { useActionMode } from "../actions/useActionMode";
+import { clockTime } from "../format";
 import { Icon } from "../icons";
 import { ThemeButton } from "./ThemeButton";
 import "./shell.css";
@@ -21,7 +22,7 @@ interface Props {
 export function refreshedText(demo: boolean, refreshedAt?: number): string {
   if (demo) return "Demo data";
   if (!refreshedAt) return "Loading";
-  return `Last refreshed ${new Date(refreshedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+  return `Last refreshed ${clockTime(refreshedAt)}`;
 }
 
 // The top bar of every page: where you are, what the session can do, and the view controls.

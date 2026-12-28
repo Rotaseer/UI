@@ -79,5 +79,7 @@ describe("AppBar", () => {
     expect(refreshedText(true)).toBe("Demo data");
     expect(refreshedText(false)).toBe("Loading");
     expect(refreshedText(false, Date.now())).toMatch(/^Last refreshed \d/);
+    // The same 24 hour clock as the pages, whatever the browser locale.
+    expect(refreshedText(false, new Date(2026, 11, 28, 15, 7, 9).getTime())).toBe("Last refreshed 15:07:09");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onRotation, readableTimes, verdictAnswer, verdictLabel, verdictTone, rotationLabel } from "./format";
+import { clockTime, onRotation, readableTimes, verdictAnswer, verdictLabel, verdictTone, rotationLabel } from "./format";
 import type { Consumer, RotationPlan } from "./types";
 
 const plan = (verdict: RotationPlan["verdict"], reasons: string[] = []): RotationPlan => ({
@@ -57,6 +57,11 @@ describe("consumer behaviour", () => {
 });
 
 describe("helpers", () => {
+  it("writes a 24 hour clock with seconds", () => {
+    expect(clockTime(new Date(2026, 0, 2, 9, 5, 3).getTime())).toBe("09:05:03");
+    expect(clockTime(new Date(2026, 0, 2, 23, 59, 0).getTime())).toBe("23:59:00");
+  });
+
   it("removes raw timestamps from sentences", () => {
     expect(readableTimes("Updated at 2026-11-02T10:02:00Z.")).not.toContain("T10:02");
   });

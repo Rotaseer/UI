@@ -152,6 +152,11 @@ function sameDay(a: Date, b: Date): boolean {
   return a.toDateString() === b.toDateString();
 }
 
+/** A 24 hour clock with seconds, the same format as formatTime. */
+export function clockTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
 export function formatTime(iso: string | undefined, reference = nowDate()): string {
   if (!iso) return "not observed";
   const date = new Date(iso);
