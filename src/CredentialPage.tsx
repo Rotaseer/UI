@@ -10,7 +10,8 @@ import { convertCommands, shortVersion } from "./inventory";
 import { secretHref, sourceHref } from "./route";
 import type { Binding, Credential, ObjectRef, Rotation, Settings } from "./types";
 import { Command, CopyButton, ProviderBadge } from "./ui";
-import { ActionButton, EditButton, RESTARTABLE, SessionContext } from "./actions";
+import { ActionButton, EditButton, RESTARTABLE, SessionContext, TrackContext } from "./actions";
+import { OperationPanel, OperationsContext } from "./operation";
 
 interface Props {
   credential: Credential;
@@ -58,6 +59,7 @@ export function retireCommandFor(command: string, oldVersion: string): string {
 
 export function CredentialPage({ credential, rotation, settings, demo, now }: Props) {
   const { plan } = credential;
+  const ops = useContext(OperationsContext);
   const tone = verdictTone(plan.verdict);
   const consumers = credential.bindings.flatMap((binding) => binding.consumers.map((consumer) => ({ consumer, binding })));
   const namespaces = new Set(credential.bindings.map((binding) => binding.externalSecret.namespace));
@@ -106,6 +108,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
   );
 
   return (
+    <TrackContext.Provider value={demo ? null : ops?.start ?? null}>
     <article className="credential">
       <header className="answer" id="answer">
         <p className="crumb"><a href="#/credentials">Credentials</a>{imported && <span className="origin-tag">Imported from ESO</span>}</p>
@@ -136,6 +139,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
           {credential.properties.length > 0 && <div><dt>Properties</dt><dd>{credential.properties.map((property) => <code key={property} className="ns">{property}</code>)}</dd></div>}
         </dl>
       </header>
+      {!demo && <OperationPanel credential={credential} />}
 
       {imported && (
         <aside className="callout callout-migrate" aria-labelledby="migrate-title">
@@ -274,6 +278,7 @@ export function CredentialPage({ credential, rotation, settings, demo, now }: Pr
         </section>
       ) : null}
     </article>
+    </TrackContext.Provider>
   );
 }
 

@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
+export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { headers: { Accept: "application/json" }, cache: "no-store", signal });
   if (!response.ok) {
     if (response.status === 503) throw new ApiError("The collector is still connecting.", 503);

@@ -584,6 +584,41 @@ code.version { font-size: var(--t-sm); }
 .diff-add { color: var(--verdigris); }
 .diff-del { color: var(--carmine); }
 
+/* Operations: a confirmed sync or restart, followed live */
+.operations { display: grid; gap: 12px; margin-top: 16px; }
+.operation { --op: var(--verdigris); background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--op); border-radius: 10px; overflow: hidden; }
+.operation.op-failed { --op: var(--carmine); }
+.operation.op-needs-you, .operation.op-slow { --op: var(--ochre); }
+.op-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid var(--rule-soft); }
+.op-title h2 { margin: 0; font-size: var(--t-md); }
+.op-title .sub { margin: 2px 0 0; }
+.op-state { padding: 2px 12px; color: var(--op); font-size: var(--t-sm); font-weight: 700; background: color-mix(in srgb, var(--op) 10%, var(--paper)); border-radius: 999px; }
+.op-phases { position: relative; margin: 0; padding: 8px 20px 12px; list-style: none; }
+.op-phase { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 4px 14px; padding: 10px 0; }
+.op-phase + .op-phase::before { content: ""; position: absolute; top: -10px; left: 10px; height: 20px; border-left: 2px solid var(--rule); }
+.op-phase-done + .op-phase::before { border-left-color: var(--verdigris); }
+.op-phase-body { display: grid; gap: 2px; }
+.op-phase-label { font-weight: 700; }
+.op-phase-detail { color: var(--graphite); font-size: var(--t-sm); }
+.op-phase-waiting .op-phase-label, .op-phase-skipped .op-phase-label { color: var(--quiet); }
+.op-phase-at { color: var(--quiet); font-size: var(--t-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.op-phase .action { grid-column: 2 / -1; }
+.op-mark { position: relative; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; color: #ffffff; background: var(--line-idle); border-radius: 50%; }
+.op-mark-done, .op-mark-succeeded { background: var(--verdigris); }
+.op-mark-failed { background: var(--carmine); }
+.op-mark-needs-you { background: var(--ochre); }
+.op-mark-waiting { background: var(--paper); border: 2px solid var(--rule); }
+.op-mark-skipped { color: var(--quiet); background: var(--rule-soft); }
+.op-head .op-mark { width: 28px; height: 28px; }
+.op-spin { background: var(--paper); border: 3px solid var(--verdigris-wash); border-top-color: var(--verdigris); animation: op-spin 0.8s linear infinite; }
+.op-slow .op-spin { border-color: var(--ochre-wash); border-top-color: var(--ochre); }
+@keyframes op-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .op-spin { animation: none; border-color: var(--verdigris); border-right-color: var(--verdigris-wash); } }
+@media (max-width: 720px) {
+  .op-head { grid-template-columns: auto minmax(0, 1fr); }
+  .op-state { justify-self: start; grid-column: 2; }
+}
+
 /* Demo story bar */
 .story { position: sticky; top: 0; z-index: 10; margin: 0; padding: 0; background: var(--ochre-wash); border-bottom: 1px solid #e6d3b3; }
 .story-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "count nav" "text nav"; align-items: center; gap: 0 24px; padding-top: 12px; padding-bottom: 12px; }

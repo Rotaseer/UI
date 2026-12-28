@@ -11,6 +11,7 @@ import { clampStep, loadFixture, withStorySecrets, withStoryState } from "./demo
 import rawFixture from "./demo/fixture.json";
 import { bindingsOfSecret, findSource } from "./inventory";
 import { Icon } from "./icons";
+import { OperationsContext, useOperationsState } from "./operation";
 import { LogoMark } from "./Logo";
 import { OverviewPage } from "./OverviewPage";
 import { credentialHref, parseRoute, routeKey, section, type Page, type Route } from "./route";
@@ -38,8 +39,13 @@ function useLive<T>(load: ((signal: AbortSignal) => Promise<T>) | null, key: str
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!load) return;
-    const timer = window.setInterval(() => setTick((value) => value + 1), REFRESH_MS);
-    return () => window.clearInterval(timer);
+    const bump = () => setTick((value) => value + 1);
+    const timer = window.setInterval(bump, REFRESH_MS);
+    window.addEventListener("rotaseer:refresh", bump);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("rotaseer:refresh", bump);
+    };
   }, [load === null]);
   useEffect(() => {
     if (!load) return;
@@ -85,6 +91,7 @@ function useCollapsed(): [boolean, () => void] {
 
 export default function App() {
   const [collapsed, toggleSidebar] = useCollapsed();
+  const operations = useOperationsState();
   const route = useRoute();
   const me = useMe(!DEMO_MODE);
   const fixture = useMemo<Fixture | null>(() => (DEMO_MODE ? loadFixture() : null), []);
@@ -183,6 +190,7 @@ export default function App() {
   const away = !(route.page === "credential" && story && route.id === story.credentialId);
   return (
     <SessionContext.Provider value={me}>
+    <OperationsContext.Provider value={operations}>
     <div className={collapsed ? "shell collapsed" : "shell"}>
       <a className="skip-link" href="#content" onClick={(event) => { event.preventDefault(); document.getElementById("content")?.focus(); }}>Skip to content</a>
       <header className="topbar">
@@ -203,6 +211,7 @@ export default function App() {
         <main id="content" tabIndex={-1}>{content}</main>
       </div>
     </div>
+    </OperationsContext.Provider>
     </SessionContext.Provider>
   );
 }

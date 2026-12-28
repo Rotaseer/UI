@@ -62,7 +62,7 @@ describe("dashboard actions", () => {
     await act(async () => button("Confirm")!.click());
     expect(calls).toHaveLength(2);
     expect(calls[1].body.dryRun).toBe(false);
-    expect(container.textContent).toContain("Done.");
+    expect(container.textContent).toContain("Applied.");
   });
 
   it("offers no confirm when RBAC refuses", async () => {
@@ -115,7 +115,7 @@ describe("dashboard actions", () => {
     expect(container.querySelector(".diff-add")!.textContent).toContain("+ b");
     await act(async () => button("Confirm")!.click());
     expect(posts[1]).toMatchObject({ dryRun: false, resourceVersion: "7" });
-    expect(container.textContent).toContain("Done.");
+    expect(container.textContent).toContain("Applied.");
   });
 
   it("offers no confirm for an object a GitOps tool manages", async () => {

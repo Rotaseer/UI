@@ -17,6 +17,7 @@ npm run build                       # tsc --noEmit and vite build
 - `src/App.tsx`: shell, hash routing (`src/route.ts`), live data loading, the session provider.
 - `src/api.ts`, `src/types.ts`: API calls and the response types. Keep the types in step with `internal/model` in the Controller.
 - Pages: `OverviewPage`, `SourcesPage`, `SecretsPage`, `CredentialPage` (verdict, rotation plan, consumers, proof), `ScopePage`, `CliPage`.
+- `src/operation.tsx`: follows a confirmed sync or restart live, phase by phase.
 - `src/actions.tsx`: everything that changes the cluster. `SessionChip` (sign in and out), `ActionButton` (sync and restart), `EditButton` (create and edit with a diff), `templateFor`.
 - `StepAction` in `src/CredentialPage.tsx`: puts the right action button on each rotation plan step.
 - `src/format.ts`, `src/inventory.ts`, `src/mapData.ts`: pure helpers, with tests.
@@ -29,6 +30,7 @@ npm run build                       # tsc --noEmit and vite build
 3. The editor loads the object with `GET /api/v1/manifest`, sends the edited YAML as `apply`, shows the diff, and on confirm sends back the `resourceVersion` from the dry run.
 4. A conflict with another field manager offers "Take over these fields", which is a new dry run with `takeOver: true`. An object managed by Argo CD, Flux or Helm never gets Confirm in the UI. The server refuses take over on such objects; a plain apply is still up to RBAC, so this is a guard against mistakes, not a security boundary.
 5. Every change sends the `X-Rotaseer-Csrf` header from `/api/v1/me`.
+6. On the credential page a confirmed sync or restart opens an operation in `src/operation.tsx`. It polls the credential every 2s and shows each phase (requested, controller sync, rollout per workload) until it succeeds, fails or needs a restart. The server refreshes its snapshot every 3s for 2 minutes after a change.
 
 Never add a way to type or send a secret value. `rotaseer put` in the CLI does that.
 

@@ -109,7 +109,7 @@ export function SessionChip() {
 
 const OUTCOME_TEXT: Record<ActionResult["outcome"], string> = {
   allowed: "Your access allows this.",
-  applied: "Done.",
+  applied: "Applied.",
   unchanged: "This changes nothing.",
   conflict: "Someone else changed or owns this. Nothing changed.",
   forbidden: "Your Kubernetes access does not allow this. Nothing changed.",
@@ -121,8 +121,13 @@ const OUTCOME_TEXT: Record<ActionResult["outcome"], string> = {
 
 type Phase = { step: "idle" } | { step: "checking" } | { step: "confirm"; result: ActionResult } | { step: "applying" } | { step: "done"; result: ActionResult };
 
-export function ActionButton({ request, label }: { request: ActionRequest; label: string }) {
+// Set by a page that follows operations. A confirmed sync or restart then
+// hands over to the operation panel instead of showing a line of text.
+export const TrackContext = createContext<((request: ActionRequest, user: string) => void) | null>(null);
+
+export function ActionButton({ request, label, onApplied }: { request: ActionRequest; label: string; onApplied?: (request: ActionRequest) => void }) {
   const me = useContext(SessionContext);
+  const track = useContext(TrackContext);
   const [phase, setPhase] = useState<Phase>({ step: "idle" });
   if (!me.actions) return null;
   if (!me.signedIn) return <a className="button small" href="/auth/login">Sign in to {label.toLowerCase()}</a>;
@@ -134,7 +139,14 @@ export function ActionButton({ request, label }: { request: ActionRequest; label
   };
   const apply = async () => {
     setPhase({ step: "applying" });
-    setPhase({ step: "done", result: await runAction(request, false, csrf) });
+    const result = await runAction(request, false, csrf);
+    const follow = onApplied ?? (track ? (applied: ActionRequest) => track(applied, me.user ?? "") : null);
+    if (result.outcome === "applied" && follow) {
+      setPhase({ step: "idle" });
+      follow(request);
+      return;
+    }
+    setPhase({ step: "done", result });
   };
   const busy = phase.step === "checking" || phase.step === "applying";
 
