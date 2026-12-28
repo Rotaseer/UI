@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
+import { nowDate } from "../clock";
 import { ActionButton } from "../actions";
 import { CliBlock } from "../actions/CliBlock";
 import { describeCommand, syncCommand } from "../actions/commands";
 import { formatTime, refName } from "../format";
 import { KindIcon, StatusIcon } from "../icons";
 import { shortVersion } from "../inventory";
+import { keysText } from "../pages/secrets/secretText";
 import { heldSince } from "../pods";
 import { sourceHref } from "../route";
 import type { Binding, ObjectRef, Rotation } from "../types";
@@ -18,6 +20,7 @@ export interface SecretInfo {
   owner?: ObjectRef; // the SyncedSecret that writes it
   managedBy?: string; // Argo CD, Flux or Helm, when known
   keyCount?: number;
+  dataFromCount?: number; // whole objects read through dataFrom
   heldVersion?: string;
   syncedAt?: string;
   previousVersion?: string;
@@ -35,7 +38,7 @@ interface Props {
 export const NO_VALUE_NOTE = "Values are not shown. The server cannot read Secrets.";
 
 // The Secret a binding writes, as the drawer wants it.
-export function secretInfoOf(binding: Binding, rotation: Rotation | null, managedBy?: string): SecretInfo {
+export function secretInfoOf(binding: Binding, rotation: Rotation | null, managedBy = binding.managedBy): SecretInfo {
   const ref = binding.externalSecret;
   const proof = rotation?.bindings.find((item) => refName(item.externalSecret) === refName(ref));
   const seen = new Set<string>();
@@ -56,7 +59,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="drawer-field"><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
-export function SecretDrawer({ secret, now = new Date(), onClose, onOpenOwner }: Props) {
+export function SecretDrawer({ secret, now = nowDate(), onClose, onOpenOwner }: Props) {
   const owner = secret.owner;
   const syncable = owner?.kind === "SyncedSecret" && !!owner.namespace;
   const version = (value: string | undefined) => (value ? <code title={value}>{shortVersion(value)}</code> : "Not reported");
@@ -81,7 +84,7 @@ export function SecretDrawer({ secret, now = new Date(), onClose, onOpenOwner }:
             ? <button type="button" className="link-button" onClick={() => onOpenOwner(owner)}><code>{owner.kind || "SyncedSecret"}/{owner.name}</code></button>
             : ownerLink ? <a href={ownerLink}><code>{owner.kind}/{owner.name}</code></a> : <code>{owner.kind || "SyncedSecret"}/{owner.name}</code>) : "No owner known"}
         </Field>
-        <Field label="Keys">{secret.keyCount === undefined ? "Not reported" : <span className="secret-keys">{secret.keyCount} {secret.keyCount === 1 ? "key" : "keys"}</span>}</Field>
+        <Field label="Keys">{secret.keyCount === undefined ? "Not reported" : <span className="secret-keys">{keysText({ keyCount: secret.keyCount, dataFromCount: secret.dataFromCount ?? 0 })}</span>}</Field>
         <Field label="Held version">{version(secret.heldVersion)}</Field>
         <Field label="Synced at">{secret.syncedAt ? formatTime(secret.syncedAt, now) : "Not reported"}</Field>
         <Field label="Previous version">{version(secret.previousVersion)}</Field>

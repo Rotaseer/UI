@@ -9,7 +9,7 @@ import { useActionMode } from "../actions/useActionMode";
 import { usePopover } from "../actions/usePopover";
 import { refName } from "../format";
 import { Icon, type IconName } from "../icons";
-import type { Binding, Credential, Rotation } from "../types";
+import type { Credential, Rotation } from "../types";
 import { esoSyncCommands } from "../pages/credentials/targets";
 import { retireCommandFor, useNewVersionSeen } from "./RotateStepper";
 import "./credential.css";
@@ -28,7 +28,6 @@ interface Props {
 // The dashboard syncs SyncedSecrets. An ExternalSecret is synced in the terminal.
 const SYNCABLE = ["SyncedSecret"];
 
-const managedOf = (binding: Binding): string | undefined => (binding as { managedBy?: string }).managedBy ?? (binding.externalSecret as { managedBy?: string }).managedBy;
 
 /** SyncedSecrets (or ExternalSecrets) behind the credential, with whether they hold the new version. */
 export function syncTargets(credential: Credential, rotation: Rotation | null): ActionTarget[] {
@@ -45,7 +44,7 @@ export function syncTargets(credential: Credential, rotation: Rotation | null): 
         name: ref.name,
         state: stale || failing ? "Out of date" : "Up to date",
         note: failing ? `Sync is ${binding.syncState.toLowerCase()}.` : stale ? "Does not hold the new version yet." : undefined,
-        managedBy: managedOf(binding),
+        managedBy: binding.managedBy,
       };
     });
 }
@@ -65,7 +64,7 @@ export function restartTargets(credential: Credential, rotation: Rotation | null
         name: workload.name,
         state: needs ? "Out of date" : "Up to date",
         note: proof && needs ? "Runs the old value." : consumer.reloadHint && consumer.reloadHint !== "none" ? `Reloads itself (${consumer.reloadHint}).` : undefined,
-        managedBy: managedOf(binding),
+        managedBy: binding.managedBy,
       });
     }
   }

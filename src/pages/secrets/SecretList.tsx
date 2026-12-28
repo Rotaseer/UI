@@ -152,7 +152,7 @@ function SecretRow({ secret, now }: { secret: SecretSummary; now: Date }) {
       <td className="name-cell" data-label="SyncedSecret"><a className="key-link" href={secretHref(secret.namespace, secret.name)}><Id text={`${secret.namespace}/${secret.name}`} /></a><span className="sub">writes Secret <code>{secret.target}</code></span></td>
       <td data-label="Status"><span className={`row-status state-${tone}`}>{label}</span></td>
       <td data-label="Source"><span className="source-cell"><ProviderBadge provider={secret.sourceProvider} /><a href={sourceHref(source)}><Id text={sourceTitle(source)} /></a></span></td>
-      <td className="num" data-label="Keys" title={secret.remoteKeys.join(", ")}>{secret.keyCount}{secret.dataFromCount > 0 && <span className="quiet"> +{secret.dataFromCount} whole</span>}</td>
+      <td className="num" data-label="Keys" title={secret.remoteKeys.join(", ")}>{secret.keyCount === 0 && secret.dataFromCount > 0 ? <>{secret.dataFromCount} <span className="quiet">whole</span></> : <>{secret.keyCount}{secret.dataFromCount > 0 && <span className="quiet"> +{secret.dataFromCount} whole</span>}</>}</td>
       <td data-label="Rollout">{secret.rollout}</td>
       <td data-label="Version">{version ? <><code title={version.version}>{shortVersion(version.version)}</code>{secret.syncedVersions.length > 1 && <span className="quiet"> +{secret.syncedVersions.length - 1}</span>}</> : <span className="quiet">Not synced yet</span>}</td>
       <td data-label="Last sync">{secret.lastSyncTime ? formatTime(secret.lastSyncTime, now) : <span className="quiet">Not yet</span>}</td>

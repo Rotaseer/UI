@@ -13,13 +13,13 @@ function ownerName(raw: string): string {
 }
 
 /**
- * Bound objects that a GitOps tool owns. The API may send a managedBy text on
- * a binding or on its object reference. Nothing is guessed from labels here.
+ * Bound objects that a GitOps tool owns. The API sends managedBy on the
+ * binding, from the object's own labels and annotations.
  */
 export function managedObjects(credential: Credential): ManagedObject[] {
   const found: ManagedObject[] = [];
   for (const binding of credential.bindings) {
-    const raw = (binding as { managedBy?: string }).managedBy ?? (binding.externalSecret as { managedBy?: string }).managedBy;
+    const raw = binding.managedBy;
     if (!raw) continue;
     const ref = binding.externalSecret;
     found.push({ object: `${ref.kind || "ExternalSecret"} ${ref.namespace ? `${ref.namespace}/` : ""}${ref.name}`, owner: ownerName(raw) });

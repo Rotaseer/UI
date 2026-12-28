@@ -45,6 +45,12 @@ describe("secret drawer", () => {
     expect(container.querySelector("textarea, input")).toBeNull();
   });
 
+  it("names whole objects instead of 0 keys for dataFrom", () => {
+    show({ ...secret, keyCount: 0, dataFromCount: 1 });
+    expect(text()).toContain("1 whole object");
+    expect(text()).not.toContain("0 keys");
+  });
+
   it("says what it does not know instead of guessing", () => {
     show({ name: "x", namespace: "team" });
     expect(text()).toContain("No owner known");

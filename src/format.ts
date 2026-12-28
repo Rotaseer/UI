@@ -1,4 +1,5 @@
 import type { Consumer, ObjectRef, RotationPlan, Verdict } from "./types";
+import { nowDate } from "./clock";
 
 export const VERDICTS: Verdict[] = ["BLOCKED", "UNKNOWN", "NEEDS_STEPS", "SAFE"];
 
@@ -151,7 +152,7 @@ function sameDay(a: Date, b: Date): boolean {
   return a.toDateString() === b.toDateString();
 }
 
-export function formatTime(iso: string | undefined, reference = new Date()): string {
+export function formatTime(iso: string | undefined, reference = nowDate()): string {
   if (!iso) return "not observed";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "unknown";
@@ -165,6 +166,6 @@ export function formatDay(iso: string): string {
 }
 
 // Replaces raw timestamps inside sentences with readable local times.
-export function readableTimes(text: string, reference = new Date()): string {
+export function readableTimes(text: string, reference = nowDate()): string {
   return text.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, (match) => formatTime(match, reference));
 }

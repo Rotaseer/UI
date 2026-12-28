@@ -94,14 +94,15 @@ export function SecretDetail({ secret, sources, credentials, found, now }: Props
   const refresh = secret.refreshInterval || "1h";
   const mode = useActionMode();
   const manifest = useManifest("SyncedSecret", secret.namespace, secret.name);
-  const managedBy = manifest.step === "ready" ? manifest.managed : undefined;
+  // The list sends who manages the object. The manifest says the same once actions are on.
+  const managedBy = secret.managedBy ?? (manifest.step === "ready" ? manifest.managed : undefined);
   const first = found[0]?.binding;
-  const info = { ...secretInfoOf(first ?? ({ externalSecret: { kind: "SyncedSecret", namespace: secret.namespace, name: secret.name }, targetSecret: secret.target, consumers: [] } as unknown as Binding), null, managedBy), name: secret.target, namespace: secret.namespace, owner: { kind: "SyncedSecret", namespace: secret.namespace, name: secret.name }, keyCount: secret.keyCount, heldVersion: secret.syncedVersions[0]?.version, syncedAt: secret.syncedVersions[0]?.syncedAt, rollout: secret.rollout };
+  const info = { ...secretInfoOf(first ?? ({ externalSecret: { kind: "SyncedSecret", namespace: secret.namespace, name: secret.name }, targetSecret: secret.target, consumers: [] } as unknown as Binding), null, managedBy), name: secret.target, namespace: secret.namespace, owner: { kind: "SyncedSecret", namespace: secret.namespace, name: secret.name }, keyCount: secret.keyCount, dataFromCount: secret.dataFromCount, heldVersion: secret.syncedVersions[0]?.version, syncedAt: secret.syncedVersions[0]?.syncedAt, rollout: secret.rollout };
 
   const tabs: Array<{ id: TabId; label: string; count?: number }> = [
     { id: "summary", label: "Overview" },
     { id: "consumers", label: "Consumers", count: consumers.length },
-    { id: "secret", label: "Secret metadata", count: secret.keyCount },
+    { id: "secret", label: "Secret metadata", count: secret.keyCount + secret.dataFromCount },
     { id: "manifest", label: "Manifest" },
     { id: "history", label: "History", count: secret.syncedVersions.length },
   ];
@@ -283,7 +284,7 @@ export function SecretDetail({ secret, sources, credentials, found, now }: Props
             <div><dt>Previous version</dt><dd>{first?.previousVersion ? <code title={first.previousVersion}>{shortVersion(first.previousVersion)}</code> : <span className="quiet">None seen</span>}</dd></div>
             <div><dt>Synced at</dt><dd>{info.syncedAt ? formatTime(info.syncedAt, now) : <span className="quiet">Not seen</span>}</dd></div>
             <div><dt>Owner</dt><dd><code>SyncedSecret/{secret.name}</code></dd></div>
-            <div><dt>Managed by</dt><dd>{managedBy ? `${managedBy}. Change it in Git.` : manifest.step === "off" ? <span className="quiet">Known when actions are on</span> : "Rotaseer only"}</dd></div>
+            <div><dt>Managed by</dt><dd>{managedBy ? `${managedBy}. Change it in Git.` : "Rotaseer only"}</dd></div>
             <div><dt>Rollout</dt><dd>{secret.rollout}</dd></div>
           </dl>
           <div className="secret-card">

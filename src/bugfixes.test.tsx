@@ -182,6 +182,21 @@ describe("secrets", () => {
     expect(first).toContain(`${secrets[secrets.length - 1].namespace}/${secrets[secrets.length - 1].name}`);
   });
 
+  it("never counts 0 keys on a SyncedSecret that only reads dataFrom", () => {
+    const secret = fixture.secrets.find((item) => item.namespace === "fraud" && item.name === "fraud-model-keys") as SecretSummary;
+    expect(secret.keyCount).toBe(0);
+    expect(secret.dataFromCount).toBe(1);
+    const found = bindingsOfSecret(Object.values(fixture.details), secret);
+    mount(<SessionContext.Provider value={{ actions: false, signedIn: false }}><SecretDetail secret={secret} sources={fixture.sources} credentials={fixture.credentials} found={found} now={now} /></SessionContext.Provider>);
+    const tab = [...container.querySelectorAll("[role=tab]")].find((item) => item.textContent?.startsWith("Secret metadata"))!;
+    expect(tab.textContent).toBe("Secret metadata1");
+    expect(container.textContent).not.toMatch(/\b0 keys\b/);
+    act(() => root.unmount());
+    container.remove();
+    mount(<SecretList secrets={[secret]} filters={NO_FILTERS} now={now} onFilters={() => {}} />);
+    expect(container.textContent).not.toMatch(/\b0 keys\b|\b0 \+1/);
+  });
+
   it("closes the inline node panel with Escape and returns focus to the node", () => {
     const secret = fixture.secrets.find((item) => item.namespace === "billing" && item.name === "orders-db") as SecretSummary;
     const found = bindingsOfSecret(Object.values(fixture.details), secret);
@@ -442,6 +457,20 @@ describe("demo simulation", () => {
     const sync = op("sync", { kind: "SyncedSecret", namespace: secret.namespace, name: secret.name }, started);
     expect(applySecretOperations(data.secrets, [sync], at(100))[1].lastSyncTime).toBe(secret.lastSyncTime);
     expect(applySecretOperations(data.secrets, [sync], at(60_000))[1].lastSyncTime).toBe(new Date(at(1500)).toISOString());
+  });
+
+  it("moves Last change only when the sync brings the new value of the story rotation", () => {
+    const putStep = data.story.find((step) => step.id === "put")!;
+    const rotation = putStep.rotation!;
+    const orders = data.secrets.findIndex((item) => item.namespace === "checkout" && item.name === "orders-db");
+    const secret = data.secrets[orders];
+    const sync = op("sync", { kind: "SyncedSecret", namespace: "checkout", name: "orders-db" }, started);
+    const plain = applySecretOperations(data.secrets, [sync], at(60_000))[orders];
+    expect(plain.lastChangeTime).toBe(secret.lastChangeTime);
+    const fresh = applySecretOperations(data.secrets, [sync], at(60_000), rotation)[orders];
+    expect(fresh.lastSyncTime).toBe(new Date(at(1500)).toISOString());
+    expect(fresh.lastChangeTime).toBe(new Date(at(1500)).toISOString());
+    expect(fresh.syncedVersions[0]).toMatchObject({ version: rotation.newVersion, syncedAt: new Date(at(1500)).toISOString() });
   });
 
   it("builds the manifest of the selected object from the demo data", () => {

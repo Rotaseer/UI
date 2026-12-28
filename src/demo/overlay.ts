@@ -28,13 +28,23 @@ export function applyOperations(credential: Credential, history: Operation[], no
     .reduce((current, operation) => simulatedCredential(current, operation, elapsed(operation, nowMs), bringsNewValue(operation, rotation)), credential);
 }
 
-/** SyncedSecrets with the sync times of the syncs that finished. */
-export function applySecretOperations(secrets: SecretSummary[], history: Operation[], nowMs: number): SecretSummary[] {
+/**
+ * SyncedSecrets after the syncs that finished: every sync moves the last sync time,
+ * one that brings the new value of the story rotation also moves the last change.
+ */
+export function applySecretOperations(secrets: SecretSummary[], history: Operation[], nowMs: number, rotation: Rotation | null = null): SecretSummary[] {
   const syncs = [...history].reverse().filter((operation) => operation.action === "sync");
   if (syncs.length === 0) return secrets;
   return secrets.map((secret) => {
     const done = syncs.filter((operation) => same(operation.target, { kind: "SyncedSecret", namespace: secret.namespace, name: secret.name }) && elapsed(operation, nowMs) >= SYNC_AT);
-    const last = done[done.length - 1];
-    return last ? { ...secret, lastSyncTime: new Date(Date.parse(last.startedAt) + SYNC_AT).toISOString() } : secret;
+    return done.reduce((current, operation) => {
+      const at = new Date(Date.parse(operation.startedAt) + SYNC_AT).toISOString();
+      if (!bringsNewValue(operation, rotation)) return { ...current, lastSyncTime: at };
+      const version = rotation?.newVersion;
+      return {
+        ...current, lastSyncTime: at, lastChangeTime: at,
+        syncedVersions: current.syncedVersions.map((item) => ({ ...item, syncedAt: at, ...(version ? { version } : {}) })),
+      };
+    }, secret);
   });
 }

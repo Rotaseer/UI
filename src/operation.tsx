@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { nowDate } from "./clock";
 import { ActionButton, RESTARTABLE, SessionContext, type ActionRequest } from "./actions";
 import { getJSON } from "./api";
 import { simulatedCredential } from "./demo/simulate";
@@ -53,7 +54,7 @@ export function useOperationsState() {
       action: request.action,
       target: { kind: request.kind, namespace: request.namespace, name: request.name },
       user,
-      startedAt: new Date().toISOString(),
+      startedAt: nowDate().toISOString(),
     };
     setHistory((list) => [operation, ...list].slice(0, 50));
     setOperations((list) => [operation, ...list.filter((item) => !(item.action === operation.action && sameRef(item.target, operation.target)))].slice(0, 5));
@@ -214,7 +215,7 @@ export function OperationPanel({ credential, overlaid = false }: { credential: C
   const ops = useContext(OperationsContext);
   const me = useContext(SessionContext);
   const [polled, setLatest] = useState<Credential>(credential);
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => nowDate());
   const simulated = !!me.simulated;
   const mine = (ops?.operations ?? []).filter((operation) => concerns(operation, credential));
   // In the demo the cluster is simulated on the real clock. The app can do that for the whole page, see
@@ -228,7 +229,7 @@ export function OperationPanel({ credential, overlaid = false }: { credential: C
   useEffect(() => setLatest(credential), [credential]);
   useEffect(() => {
     if (!active) return;
-    const tick = window.setInterval(() => setNow(new Date()), simulated ? 500 : 1000);
+    const tick = window.setInterval(() => setNow(nowDate()), simulated ? 500 : 1000);
     const controller = new AbortController();
     if (simulated) {
       return () => window.clearInterval(tick);
@@ -304,12 +305,12 @@ export function OperationPanel({ credential, overlaid = false }: { credential: C
 export function OperationNotices() {
   const ops = useContext(OperationsContext);
   const me = useContext(SessionContext);
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => nowDate());
   const list = ops?.operations ?? [];
   const waiting = list.some((operation) => now.getTime() - Date.parse(operation.startedAt) < SIMULATED_SETTLE_MS);
   useEffect(() => {
     if (!waiting) return;
-    const tick = window.setInterval(() => setNow(new Date()), 500);
+    const tick = window.setInterval(() => setNow(nowDate()), 500);
     return () => window.clearInterval(tick);
   }, [waiting]);
   if (!ops || list.length === 0) return null;

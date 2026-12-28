@@ -75,6 +75,7 @@ export interface Binding {
   previousVersion?: string;
   lastSyncTime?: string;
   consumers: Consumer[];
+  managedBy?: string; // Argo CD, Flux or Helm, from the bound object's labels and annotations
 }
 
 export interface PlanStep {
@@ -165,6 +166,7 @@ export interface SecretSummary {
   lastSyncTime?: string;
   lastChangeTime?: string;
   syncedVersions: SyncedVersion[];
+  managedBy?: string; // Argo CD, Flux or Helm
 }
 
 interface WatchStatus {

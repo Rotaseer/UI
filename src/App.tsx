@@ -7,6 +7,7 @@ import {
 import { CliPage } from "./CliPage";
 import { CredentialList } from "./CredentialList";
 import { CredentialPage } from "./CredentialPage";
+import { nowMs, setClock } from "./clock";
 import { clampStep, loadFixture, withStoryPods, withStorySecrets, withStoryState } from "./demo";
 import { DemoActionProvider } from "./demo/DemoActions";
 import rawFixture from "./demo/fixture.json";
@@ -42,16 +43,17 @@ function useRoute(): Route {
 
 const NO_HISTORY: never[] = [];
 
-// The demo replays confirmed operations on its data. This is the clock for it, and it stops once they settle.
-function useDemoClock(active: boolean, history: Array<{ startedAt: string }>): number {
-  const [now, setNow] = useState(() => Date.now());
+// The demo replays confirmed operations on its data against the shared clock in clock.ts.
+// This re-renders while they run, and stops once they settle.
+function useDemoClock(active: boolean, history: Array<{ startedAt: string }>, step: number): number {
+  const [now, setNow] = useState(() => nowMs());
   const running = active && history.length > 0 && !settled(history as Parameters<typeof settled>[0], now);
   useEffect(() => {
-    setNow(Date.now());
+    setNow(nowMs());
     if (!running) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    const timer = window.setInterval(() => setNow(nowMs()), 500);
     return () => window.clearInterval(timer);
-  }, [running, history.length]);
+  }, [running, history.length, step]);
   return now;
 }
 
@@ -172,7 +174,12 @@ function Shell() {
   const [density, setDensity] = useDensity();
   const [sheet, setSheet] = useState(false);
   const route = useRoute();
-  const fixture = useMemo<Fixture | null>(() => (DEMO_MODE ? loadFixture() : null), []);
+  const fixture = useMemo<Fixture | null>(() => {
+    if (!DEMO_MODE) return null;
+    const loaded = loadFixture();
+    setClock(Date.parse(loaded.story[0].at));
+    return loaded;
+  }, []);
   const [step, setStep] = useState(0);
   const fromStory = useRef(false);
 
@@ -192,6 +199,8 @@ function Shell() {
   const changeStep = (index: number) => {
     if (!fixture) return;
     const next = clampStep(index, fixture.story.length);
+    // Each story step is a moment in the rotation, so the demo clock moves to it.
+    setClock(Date.parse(fixture.story[next].at));
     setStep(next);
     const target = credentialHref(fixture.story[next].credentialId);
     if (window.location.hash !== target) {
@@ -207,8 +216,10 @@ function Shell() {
   const secretDetail = useLive<SecretDetailData>(fixture || route.page !== "secret" ? null : (signal) => fetchSecretDetail(route.namespace, route.name, signal), key);
 
   const operations = useContext(OperationsContext);
-  const history = operations?.history ?? NO_HISTORY;
-  const clock = useDemoClock(!!fixture, history);
+  const allHistory = operations?.history ?? NO_HISTORY;
+  const clock = useDemoClock(!!fixture, allHistory, step);
+  // Back in the story, an operation confirmed at a later step has not happened yet.
+  const history = useMemo(() => (fixture ? allHistory.filter((operation) => Date.parse(operation.startedAt) <= clock) : allHistory), [fixture, allHistory, clock]);
   const wantsDetails = !fixture && (route.page === "overview" || route.page === "credentials");
   const liveDetails = useCredentialDetails(inventory.data?.credentials, wantsDetails, inventory.at);
   const demoDetails = useMemo(
@@ -220,13 +231,14 @@ function Shell() {
   const facts = useMemo(() => (fixture || liveDetails.complete ? podFactsById(details ?? {}) : undefined), [fixture, liveDetails.complete, details]);
 
   const story = fixture?.story[step];
-  const now = story ? new Date(story.at) : new Date();
-  const currentSettings = fixture?.settings ?? settings.data;
+  const now = fixture ? new Date(clock) : new Date();
+  // The demo looks at its cluster all the time, so it observed it now.
+  const currentSettings = fixture ? { ...fixture.settings, observedAt: new Date(clock).toISOString() } : settings.data;
 
   const data: Inventory | undefined = fixture
     ? {
       sources: fixture.sources,
-      secrets: applySecretOperations(withStorySecrets(fixture.secrets, story?.secrets), history, clock),
+      secrets: applySecretOperations(withStorySecrets(fixture.secrets, story?.secrets), history, clock, story?.rotation ?? null),
       credentials: withStoryState(fixture.credentials, story?.credentialId, story?.rotation?.state),
     }
     : inventory.data;

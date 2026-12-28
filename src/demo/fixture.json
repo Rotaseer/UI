@@ -938,6 +938,7 @@
               ]
             }
           ],
+          "managedBy": "Argo CD",
           "syncReason": "Synced",
           "rollout": "Auto",
           "syncedVersion": "5d0e8b1a-3f6c-4a92-b7e4-0c1d2a3b4c5d",
@@ -1520,7 +1521,8 @@
           "version": "5d0e8b1a-3f6c-4a92-b7e4-0c1d2a3b4c5d",
           "syncedAt": "2026-10-28T08:12:00Z"
         }
-      ]
+      ],
+      "managedBy": "Argo CD"
     },
     {
       "namespace": "reporting",
@@ -2287,7 +2289,7 @@
     "file": "orders.yaml",
     "plain": "# Local settings for the orders service. Demo data only.\ndatabase:\n  host: orders-db.internal.northwind.example\n  user: orders_app\n  password: demo-password-not-real\nstripe:\n  apiKey: sk_demo_not_a_real_key\n",
     "encryptCommand": "rotaseer encrypt -r age1526egcxhzkz6ejdtf8yq4ws0jmydvkayv0j97lq70c0vj3ndqfmsdmxy3u --encrypted-regex '^(password|apiKey)$' --in-place orders.yaml",
-    "encrypted": "# Local settings for the orders service. Demo data only.\ndatabase:\n  host: orders-db.internal.northwind.example\n  user: orders_app\n  password: ENC[AES256_GCM,data:5+mG0jZRQ5qsHISYlAn6idqS9Ewa5w==,iv:wsijSJpflbKXchbp,tag:Pk0tXkLdg22CpAGGkQ0cvA==,type:str]\nstripe:\n  apiKey: ENC[AES256_GCM,data:86MOg/uLA34DEiRAfVfvc5XD5PQ1iQ==,iv:uLl8AjtL9hw3Z9IQ,tag:RE7BoPYeGuC4fBH7h4B02Q==,type:str]\nrotaseer:\n  version: 1\n  lastModified: \"2026-11-02T09:00:00Z\"\n  encryptedRegex: ^(password|apiKey)$\n  mac: 2m7yrrcjChHRG7LNArHUISfBYBaNtFnmJvgS8QsCRVY=\n  recipients:\n    - recipient: age1526egcxhzkz6ejdtf8yq4ws0jmydvkayv0j97lq70c0vj3ndqfmsdmxy3u\n      enc: YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBQS0p2bVJGd2VzaUhtU2dXVzRRSzZUdDlBenhhY0Ftb2s1MU9ZRkJHMkE0CngvY3d3aWE3bE1JYWxOQnRMdWZXTUN6R3ZkUGpjZ3BOdy8wMXZSWkg0QjQKLS0tIG5wRUEyNDM5YXYzb0Q5Wm8raElRTlgvak8yZ2hxRVNnT0tDOG5YQkE0QzgKfRwzsbYb3t1ROfgizl9X91vKlzmzxKHcwHh+GNP58ofol16Y03nl17kZFsVkHvXiT66dfFLhSL6l6qHnj3w8NA==\n",
+    "encrypted": "# Local settings for the orders service. Demo data only.\ndatabase:\n  host: orders-db.internal.northwind.example\n  user: orders_app\n  password: ENC[AES256_GCM,data:lQg424LaiNQDbjtoUgHxxA/1SCMxyw==,iv:6o4gN5sJJw20uQcs,tag:QbpekHnAjsUcHjpIaNfYlA==,type:str]\nstripe:\n  apiKey: ENC[AES256_GCM,data:PixlJSUDPScd6AvFk15DJMWU5yPtHA==,iv:K8fu0HndlmxuL6nl,tag:EHMqMoKnUqOsH/Hiir207w==,type:str]\nrotaseer:\n  version: 1\n  lastModified: \"2026-11-02T09:00:00Z\"\n  encryptedRegex: ^(password|apiKey)$\n  mac: m5dtYLAsFFYFoeXw5Gc9tVwNnh2wxYtOyzZUI3U0C2w=\n  recipients:\n    - recipient: age1526egcxhzkz6ejdtf8yq4ws0jmydvkayv0j97lq70c0vj3ndqfmsdmxy3u\n      enc: YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA2SWpqWjB0U2lpTXFUazQxNG94cW5YajdUYUJVU1RUb0V0R1BBN0VBSHdZCjVEK2ZTRzk0QUY4NXY0Y0x2bDlWTkxNMDIzZXMyMitXN2J5M0lLVnZiQW8KLS0tIFErQjRxSFFUWGlqeDNkWHNYRjArN1d3WFJnSy9hQkdmMVBiek1DdEVOTzgKyXKuaOReAzQo4UeG1JQ+6F47lgZfCKII6ud/+FvgtshYlUQ1CZFDtzBh27c+fhG+QwVHyP8MetgadwfQl139Og==\n",
     "decryptCommand": "rotaseer decrypt -i demo.agekey orders.yaml",
     "decrypted": "# Local settings for the orders service. Demo data only.\ndatabase:\n  host: orders-db.internal.northwind.example\n  user: orders_app\n  password: demo-password-not-real\nstripe:\n  apiKey: sk_demo_not_a_real_key\n",
     "convert": {
