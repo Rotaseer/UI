@@ -2,6 +2,7 @@ import { useContext } from "react";
 import { SessionContext } from "../actions";
 import { useActionMode } from "../actions/useActionMode";
 import { Icon } from "../icons";
+import { ThemeButton } from "./ThemeButton";
 import "./shell.css";
 
 export interface Crumb { label: string; href?: string }
@@ -51,6 +52,7 @@ export function AppBar({ crumbs, refreshedAt, demo, density, onDensity, onRefres
         >
           {density === "compact" ? "Compact rows" : "Roomy rows"}
         </button>
+        <ThemeButton />
         <button type="button" className="appbar-icon appbar-help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={onHelp}>?</button>
 
         {mode === "off" && (

@@ -52,7 +52,7 @@ a.mode-chip:hover { color: var(--ink); border-color: var(--graphite); }
 .cli-body:focus-visible { outline-offset: -3px; outline-color: var(--accent-on-dark); }
 .cli-flag { white-space: nowrap; }
 .cli-prompt { color: var(--accent-on-dark); user-select: none; }
-.cli-command { color: var(--paper); }
+.cli-command { color: var(--console-strong); }
 .cli-comment, .cli-output { color: var(--console-muted); }
 .cli-why { margin: 0; padding: 0 var(--s-4) var(--s-3); color: var(--console-muted); font-size: var(--t-sm); }
 .cli-watch { display: flex; align-items: center; gap: var(--s-2); margin: 0; padding: var(--s-2) var(--s-4); font-size: var(--t-sm); font-weight: 600; border-top: 1px solid var(--console-line); }

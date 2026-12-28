@@ -23,9 +23,12 @@ const PATHS: Record<string, string> = {
   edit: "M4 16l.8-3.6L13.5 3.7a1.5 1.5 0 0 1 2.1 0l.7.7a1.5 1.5 0 0 1 0 2.1L7.6 15.2zM12 5.2l2.8 2.8",
   external: "M8 4H4v12h12v-4M11 4h5v5M16 4l-7 7",
   warn: "M10 3.5l7 12.5H3zM10 8.5v3.5M10 14.2h.01",
+  themeSystem: "M3 4h14v9H3zM7.5 16.5h5M10 13v3.5",
+  themeLight: "M10 6.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M10 2.5v1.5M10 16v1.5M2.5 10H4M16 10h1.5M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M4.7 15.3l1.1-1.1M14.2 5.8l1.1-1.1",
+  themeDark: "M16 12.2A6.5 6.5 0 0 1 7.8 4a6.5 6.5 0 1 0 8.2 8.2z",
 };
 
-export type IconName = Exclude<Page, "notfound"> | "collapse" | "expand" | "signIn" | "refresh" | "kebab" | "sync" | "restart" | "terminal" | "lock" | "pod" | "secret" | "copy" | "edit" | "external" | "warn";
+export type IconName = Exclude<Page, "notfound"> | "collapse" | "expand" | "signIn" | "refresh" | "kebab" | "sync" | "restart" | "terminal" | "lock" | "pod" | "secret" | "copy" | "edit" | "external" | "warn" | "themeSystem" | "themeLight" | "themeDark";
 
 export function Icon({ name }: { name: IconName }) {
   const d = PATHS[name];

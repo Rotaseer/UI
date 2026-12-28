@@ -38,6 +38,16 @@
   --provider-fake: #8c6fb0;
   --shadow: rgb(23 33 31 / 0.08);
   --shadow-lift: rgb(23 33 31 / 0.16);
+  --scrim: rgb(23 33 31 / 0.5);
+  --console-strong: #ffffff; /* the brightest text on dark surfaces */
+  --console-hover: rgb(255 255 255 / 0.06);
+  --console-current: rgb(127 209 199 / 0.12);
+  --console-chip: rgb(255 255 255 / 0.05);
+  --console-chip-line: rgb(255 255 255 / 0.1);
+  --console-chip-hover: rgb(255 255 255 / 0.3);
+  --console-button-line: rgb(255 255 255 / 0.25);
+  --scope-ok-halo: rgb(76 195 180 / 0.2);
+  color-scheme: light;
 
   --sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -71,7 +81,101 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* Dark theme. The same tokens as :root, chosen in the top bar or taken from the system.
+   The two blocks below must stay identical; src/ui/tokens.test.ts checks it. */
+:root[data-theme="dark"] {
+  --mineral: #111816;
+  --paper: #18211f;
+  --ink: #e4ebe8;
+  --graphite: #b8c4c0;
+  --quiet: #9daaa6;
+  --rule: #34423f;
+  --rule-soft: #25302d;
+  --verdigris: #5cc2b6;
+  --verdigris-wash: #173a35;
+  --carmine: #ff8a96;
+  --carmine-wash: #40222a;
+  --ochre: #e8b062;
+  --ochre-wash: #3a2c16;
+  --line-idle: #7b8885;
+  --line-pending: #c28a32;
+  --verdigris-strong: #86d6cc;
+  --console: #0b100f; /* darker than the page, so the sidebar keeps its own plane */
+  --console-text: #dfe7e4;
+  --console-muted: #b7c4c1;
+  --console-line: #26322f;
+  --console-line-strong: #3a4845;
+  --accent-on-dark: #7fd1c7;
+  --warn-on-dark: #e0a84a;
+  --danger-on-dark: #ff6b7a;
+  --ochre-rule: #5c4826;
+  --provider-aws: #e5a04a;
+  --provider-azure: #79aee6;
+  --provider-gcp: #63c28c;
+  --provider-fake: #b89ddb;
+  --shadow: rgb(0 0 0 / 0.35);
+  --shadow-lift: rgb(0 0 0 / 0.55);
+  --scrim: rgb(0 0 0 / 0.6);
+  --console-strong: #ffffff;
+  --console-hover: rgb(255 255 255 / 0.06);
+  --console-current: rgb(127 209 199 / 0.12);
+  --console-chip: rgb(255 255 255 / 0.05);
+  --console-chip-line: rgb(255 255 255 / 0.1);
+  --console-chip-hover: rgb(255 255 255 / 0.3);
+  --console-button-line: rgb(255 255 255 / 0.25);
+  --scope-ok-halo: rgb(76 195 180 / 0.2);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --mineral: #111816;
+    --paper: #18211f;
+    --ink: #e4ebe8;
+    --graphite: #b8c4c0;
+    --quiet: #9daaa6;
+    --rule: #34423f;
+    --rule-soft: #25302d;
+    --verdigris: #5cc2b6;
+    --verdigris-wash: #173a35;
+    --carmine: #ff8a96;
+    --carmine-wash: #40222a;
+    --ochre: #e8b062;
+    --ochre-wash: #3a2c16;
+    --line-idle: #7b8885;
+    --line-pending: #c28a32;
+    --verdigris-strong: #86d6cc;
+    --console: #0b100f; /* darker than the page, so the sidebar keeps its own plane */
+    --console-text: #dfe7e4;
+    --console-muted: #b7c4c1;
+    --console-line: #26322f;
+    --console-line-strong: #3a4845;
+    --accent-on-dark: #7fd1c7;
+    --warn-on-dark: #e0a84a;
+    --danger-on-dark: #ff6b7a;
+    --ochre-rule: #5c4826;
+    --provider-aws: #e5a04a;
+    --provider-azure: #79aee6;
+    --provider-gcp: #63c28c;
+    --provider-fake: #b89ddb;
+    --shadow: rgb(0 0 0 / 0.35);
+    --shadow-lift: rgb(0 0 0 / 0.55);
+    --scrim: rgb(0 0 0 / 0.6);
+    --console-strong: #ffffff;
+    --console-hover: rgb(255 255 255 / 0.06);
+    --console-current: rgb(127 209 199 / 0.12);
+    --console-chip: rgb(255 255 255 / 0.05);
+    --console-chip-line: rgb(255 255 255 / 0.1);
+    --console-chip-hover: rgb(255 255 255 / 0.3);
+    --console-button-line: rgb(255 255 255 / 0.25);
+    --scope-ok-halo: rgb(76 195 180 / 0.2);
+    color-scheme: dark;
+  }
+}
+
 * { box-sizing: border-box; }
+/* Dark surfaces stay dark in both themes, so their native scrollbars and controls do too. */
+.topbar, .term, .cli, .manifest-view, .manifest, .bulk-bar { color-scheme: dark; }
 html, body, #root { min-height: 100%; margin: 0; }
 body { min-width: 320px; }
 h1, h2, h3, p, ul, ol, dl, dd, pre { margin: 0; }
@@ -107,31 +211,31 @@ main:focus, h1:focus { outline: none; }
 /* Shell: a fixed console sidebar and a workspace */
 .shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns 160ms ease; }
 .shell.collapsed { grid-template-columns: 68px minmax(0, 1fr); }
-.topbar { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; overflow-y: auto; color: var(--console-text); background: var(--console); }
+.topbar { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; overflow-y: auto; color: var(--console-text); background: var(--console); border-right: 1px solid var(--console-line); }
 .topbar-inner { display: flex; flex-direction: column; gap: 28px; height: 100%; padding: 22px 16px 20px; }
 .workspace { min-width: 0; }
 .story-inner, main { max-width: calc(var(--column) + 2 * var(--gutter)); margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
-.brand { display: inline-flex; align-items: center; gap: 10px; padding: 0 8px; color: var(--paper); font-size: var(--t-lg); font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 10px; padding: 0 8px; color: var(--console-strong); font-size: var(--t-lg); font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
 .brand .logo-mark { color: var(--accent-on-dark); }
 .logo-mark { flex: none; }
 .topbar nav { display: flex; flex-direction: column; gap: 2px; }
 .topbar nav a { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; color: var(--console-muted); font-size: var(--t-sm); font-weight: 600; text-decoration: none; border-radius: 6px; border-left: 3px solid transparent; }
-.topbar nav a:hover { color: var(--paper); background: rgb(255 255 255 / 0.06); }
-.topbar nav a[aria-current="page"] { color: var(--paper); background: rgb(127 209 199 / 0.12); border-left-color: var(--accent-on-dark); }
+.topbar nav a:hover { color: var(--console-strong); background: var(--console-hover); }
+.topbar nav a[aria-current="page"] { color: var(--console-strong); background: var(--console-current); border-left-color: var(--accent-on-dark); }
 .topbar :focus-visible { outline-color: var(--accent-on-dark); }
-.scope-chip { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; margin-top: auto; padding: 12px; color: var(--console-muted); font-size: var(--t-xs); text-decoration: none; background: rgb(255 255 255 / 0.05); border: 1px solid rgb(255 255 255 / 0.1); border-radius: 8px; }
-.scope-chip:hover { border-color: rgb(255 255 255 / 0.3); }
-.scope-state { color: var(--paper); font-weight: 700; }
+.scope-chip { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; margin-top: auto; padding: 12px; color: var(--console-muted); font-size: var(--t-xs); text-decoration: none; background: var(--console-chip); border: 1px solid var(--console-chip-line); border-radius: 8px; }
+.scope-chip:hover { border-color: var(--console-chip-hover); }
+.scope-state { color: var(--console-strong); font-weight: 700; }
 .scope-part { grid-column: 2; }
 .scope-demo { grid-column: 2; justify-self: start; padding: 0 8px; color: var(--ochre); font-weight: 700; background: var(--ochre-wash); border-radius: 999px; }
 .scope-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--quiet); }
-.scope-ok { background: var(--accent-on-dark); box-shadow: 0 0 0 3px rgb(76 195 180 / 0.2); }
+.scope-ok { background: var(--accent-on-dark); box-shadow: 0 0 0 3px var(--scope-ok-halo); }
 .scope-pending { background: var(--warn-on-dark); }
 .scope-failed { background: var(--danger-on-dark); }
 .session-chip { display: flex; align-items: center; gap: 8px; font-size: var(--t-xs); }
 .session-user { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.topbar .button.small { color: var(--paper); background: transparent; border-color: rgb(255 255 255 / 0.25); }
-.topbar .button.small:hover { border-color: var(--paper); }
+.topbar .button.small { color: var(--console-strong); background: transparent; border-color: var(--console-button-line); }
+.topbar .button.small:hover { border-color: var(--console-strong); }
 .icon { flex: none; }
 .nav-count { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--console-muted); font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
 .nav-fail { width: 8px; height: 8px; background: var(--danger-on-dark); border-radius: 50%; }
@@ -140,7 +244,7 @@ main:focus, h1:focus { outline: none; }
 .session-avatar { display: grid; width: 28px; height: 28px; place-items: center; color: var(--paper); font-weight: 700; background: var(--verdigris); border-radius: 50%; }
 .sign-in { display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--paper); background: var(--verdigris); border-color: var(--verdigris); }
 .sidebar-toggle { display: flex; align-items: center; gap: 12px; min-height: 36px; margin-top: -16px; padding: 0 12px; color: var(--console-muted); font: inherit; font-size: var(--t-xs); font-weight: 600; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
-.sidebar-toggle:hover { color: var(--paper); background: rgb(255 255 255 / 0.06); }
+.sidebar-toggle:hover { color: var(--console-strong); background: var(--console-hover); }
 
 .collapsed .topbar-inner { padding-left: 10px; padding-right: 10px; }
 .collapsed .topbar .nav-label, .collapsed .nav-count, .collapsed .scope-state, .collapsed .scope-part, .collapsed .scope-demo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -245,7 +349,7 @@ code > span { white-space: nowrap; }
 .toolbar .button.small { min-height: 36px; padding: 0 14px; }
 .toolbar:has(.editor) { flex-basis: 100%; }
 .toolbar .editor { flex-basis: 100%; margin: 0; }
-.toolbar .action-confirm { position: absolute; right: 0; top: calc(100% + 8px); z-index: 10; width: min(26rem, 90vw); box-shadow: 0 10px 30px rgb(23 33 31 / 0.16); }
+.toolbar .action-confirm { position: absolute; right: 0; top: calc(100% + 8px); z-index: 10; width: min(26rem, 90vw); box-shadow: 0 10px 30px var(--shadow-lift); }
 .toolbar .action > [role="status"] { position: absolute; right: 0; top: calc(100% + 8px); padding: 4px 10px; white-space: nowrap; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; }
 .verdict-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 52rem; margin-top: 14px; font-size: var(--t-md); line-height: 1.4; color: var(--graphite); }
 .verdict-line .verdict-tag { padding: 3px 12px 3px 10px; font-size: var(--t-sm); color: var(--tone); background: var(--tone-wash); border-radius: 999px; }
@@ -545,7 +649,7 @@ code.version { font-size: var(--t-sm); }
 .term-head .button:hover { border-color: var(--console-muted); }
 .term pre { margin: 0; padding: 12px 14px 14px; font-family: var(--mono); font-size: var(--t-sm); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 38rem; overflow-y: auto; }
 .term pre:focus-visible { outline-offset: -3px; }
-.term-command { color: var(--paper); }
+.term-command { color: var(--console-strong); }
 .term-prompt { color: var(--accent-on-dark); user-select: none; }
 .term-comment { color: var(--console-muted); }
 .term-output { color: var(--console-text); }

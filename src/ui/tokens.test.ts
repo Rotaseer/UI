@@ -2,10 +2,33 @@ import { describe, expect, it } from "vitest";
 
 // Vitest does not load CSS files as text, so the file is read with Node. Vitest runs from the UI folder.
 const node = (globalThis as unknown as { process: { cwd(): string; getBuiltinModule(name: string): { readFileSync(path: string, encoding: string): string; readdirSync(path: string, options: { recursive: boolean }): string[] } } }).process;
-const css = node.getBuiltinModule("node:fs").readFileSync(`${node.cwd()}/src/styles.css`, "utf8");
+const fs = node.getBuiltinModule("node:fs");
+const css = fs.readFileSync(`${node.cwd()}/src/styles.css`, "utf8");
 
-const rootBlock = css.slice(css.indexOf(":root {"), css.indexOf("\n}\n", css.indexOf(":root {")));
-const tokens = new Map([...rootBlock.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map((match) => [match[1], match[2]]));
+const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g;
+
+// The three theme blocks in styles.css: light on :root, and dark twice, once for the top bar
+// choice and once for the system setting when nothing is chosen.
+const OPEN = {
+  light: ":root {",
+  dark: ':root[data-theme="dark"] {',
+  system: '@media (prefers-color-scheme: dark) {\n  :root:not([data-theme="light"]) {',
+};
+const CLOSE = { light: "\n}\n", dark: "\n}\n", system: "\n  }\n}\n" };
+type Theme = keyof typeof OPEN;
+
+function block(source: string, theme: Theme): string {
+  const start = source.indexOf(OPEN[theme]);
+  if (start < 0) return "";
+  return source.slice(start, source.indexOf(CLOSE[theme], start) + CLOSE[theme].length);
+}
+
+// Color tokens only: hex, rgb() or hsl() values. Spacing, type and fonts live on :root alone.
+function colorTokens(text: string): Map<string, string> {
+  return new Map([...text.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)]
+    .filter((match) => new RegExp(COLOR.source).test(match[2]))
+    .map((match) => [match[1], match[2].replace(/\s*\/\*.*$/, "").trim()]));
+}
 
 function channel(value: number): number {
   const c = value / 255;
@@ -22,50 +45,111 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const color = (name: string) => {
-  const value = tokens.get(name);
-  if (!value) throw new Error(`Missing token ${name}`);
-  return value;
-};
+// The pairs below that fall under the minimum, as "fg on bg 3.1:1" lines.
+function weakPairs(tokens: Map<string, string>, pairs: Array<[string, string]>, minimum: number): string[] {
+  return pairs.flatMap(([fg, bg]) => {
+    const a = tokens.get(fg), b = tokens.get(bg);
+    if (!a?.startsWith("#") || !b?.startsWith("#")) return [`${fg} on ${bg}: missing`];
+    const ratio = contrast(a, b);
+    return ratio >= minimum ? [] : [`${fg} on ${bg} ${ratio.toFixed(2)}:1`];
+  });
+}
+
+// Token names one side defines and the other does not.
+function tokenDrift(light: Map<string, string>, dark: Map<string, string>): { missing: string[]; extra: string[] } {
+  return {
+    missing: [...light.keys()].filter((name) => !dark.has(name)),
+    extra: [...dark.keys()].filter((name) => !light.has(name)),
+  };
+}
+
+const TEXT: Array<[string, string]> = [
+  ["--ink", "--paper"], ["--ink", "--mineral"], ["--graphite", "--paper"], ["--graphite", "--mineral"],
+  ["--quiet", "--paper"], ["--quiet", "--mineral"], ["--quiet", "--rule-soft"],
+  ["--verdigris", "--paper"], ["--verdigris", "--mineral"], ["--verdigris", "--verdigris-wash"],
+  ["--carmine", "--paper"], ["--carmine", "--carmine-wash"], ["--ochre", "--paper"], ["--ochre", "--ochre-wash"],
+  ["--paper", "--verdigris"], ["--paper", "--verdigris-strong"], ["--paper", "--carmine"],
+  ["--console-text", "--console"], ["--console-muted", "--console"], ["--console-strong", "--console"], ["--accent-on-dark", "--console"],
+  ["--warn-on-dark", "--console"], ["--danger-on-dark", "--console"], ["--console", "--accent-on-dark"],
+];
+// Lines, edges and small marks that are not text: 3:1 is enough.
+const MARKS: Array<[string, string]> = [
+  ["--line-idle", "--paper"], ["--line-idle", "--mineral"], ["--line-pending", "--paper"], ["--verdigris", "--paper"], ["--carmine", "--paper"],
+  ["--provider-aws", "--paper"], ["--provider-azure", "--paper"], ["--provider-gcp", "--paper"], ["--provider-fake", "--paper"],
+];
+
+const themes = { light: colorTokens(block(css, "light")), dark: colorTokens(block(css, "dark")) };
+
+describe.each(["light", "dark"] as const)("the %s theme", (theme) => {
+  const tokens = themes[theme];
+  it.each(TEXT)("%s on %s reads at 4.5:1 or more", (fg, bg) => {
+    expect(weakPairs(tokens, [[fg, bg]], 4.5)).toEqual([]);
+  });
+  it.each(MARKS)("%s on %s shows at 3:1 or more", (fg, bg) => {
+    expect(weakPairs(tokens, [[fg, bg]], 3)).toEqual([]);
+  });
+  it("tells native controls and scrollbars which scheme it is", () => {
+    expect(block(css, theme)).toContain(`color-scheme: ${theme};`);
+  });
+});
 
 describe("theme tokens", () => {
-  const text: Array<[string, string]> = [
-    ["--ink", "--paper"], ["--ink", "--mineral"], ["--graphite", "--paper"], ["--graphite", "--mineral"],
-    ["--quiet", "--paper"], ["--quiet", "--mineral"], ["--quiet", "--rule-soft"],
-    ["--verdigris", "--paper"], ["--verdigris", "--mineral"], ["--verdigris", "--verdigris-wash"],
-    ["--carmine", "--paper"], ["--carmine", "--carmine-wash"], ["--ochre", "--paper"], ["--ochre", "--ochre-wash"],
-    ["--paper", "--verdigris"], ["--paper", "--verdigris-strong"], ["--paper", "--carmine"],
-    ["--console-text", "--console"], ["--console-muted", "--console"], ["--accent-on-dark", "--console"],
-    ["--warn-on-dark", "--console"], ["--danger-on-dark", "--console"],
-  ];
-  it.each(text)("%s on %s reads at 4.5:1 or more", (fg, bg) => {
-    expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(4.5);
+  it("has a dark theme with exactly the color tokens of the light one", () => {
+    expect(themes.light.size).toBeGreaterThan(20);
+    expect(tokenDrift(themes.light, themes.dark)).toEqual({ missing: [], extra: [] });
   });
 
-  const lines: Array<[string, string]> = [["--line-idle", "--paper"], ["--line-idle", "--mineral"], ["--line-pending", "--paper"], ["--verdigris", "--paper"], ["--carmine", "--paper"]];
-  it.each(lines)("%s on %s reads at 3:1 or more", (fg, bg) => {
-    expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(3);
+  it("uses the same dark values for the top bar choice and the system setting", () => {
+    const system = colorTokens(block(css, "system"));
+    expect(system.size).toBe(themes.dark.size);
+    expect(Object.fromEntries(system)).toEqual(Object.fromEntries(themes.dark));
   });
 
-  it("defines the spacing scale and no hex literal sits outside :root", () => {
-    for (const name of ["--s-1", "--s-2", "--s-3", "--s-4", "--s-5", "--s-6"]) expect(rootBlock).toContain(`${name}:`);
-    const outside = css.slice(css.indexOf("\n}\n", css.indexOf(":root {")));
-    expect(outside.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
+  it("defines the spacing scale on :root", () => {
+    for (const name of ["--s-1", "--s-2", "--s-3", "--s-4", "--s-5", "--s-6"]) expect(block(css, "light")).toContain(`${name}:`);
   });
 
-  it("keeps every other stylesheet free of hex colors", () => {
-    const fs = node.getBuiltinModule("node:fs");
+  it("has no color literal outside the theme blocks", () => {
+    let rest = css;
+    for (const theme of ["system", "dark", "light"] as const) rest = rest.replace(block(css, theme), "");
+    expect(rest.match(COLOR) ?? []).toEqual([]);
+  });
+
+  it("keeps every other stylesheet free of color literals", () => {
     const files = fs.readdirSync(`${node.cwd()}/src`, { recursive: true }).filter((file) => file.endsWith(".css") && file !== "styles.css");
     expect(files).toContain("actions/actions.css");
     for (const file of files) {
       const text = fs.readFileSync(`${node.cwd()}/src/${file}`, "utf8");
-      expect({ file, hex: text.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [] }).toEqual({ file, hex: [] });
+      expect({ file, colors: text.match(COLOR) ?? [] }).toEqual({ file, colors: [] });
     }
   });
 
   it("keeps the small code sizes on the type scale", () => {
     expect(css).toMatch(/\.diff \{[^}]*font-size: var\(--t-xs\)/);
     expect(css).toMatch(/\.editor-text \{[^}]*font-size: var\(--t-xs\)/);
+  });
+});
+
+// The checks above must fail on bad input, not only pass on good input.
+describe("the token checks", () => {
+  const light = colorTokens(":root {\n  --ink: #17211f;\n  --paper: #ffffff;\n  --rule: rgb(0 0 0 / 0.1);\n  --s-1: 4px;\n}\n");
+
+  it("reads color tokens and skips the others", () => {
+    expect([...light.keys()]).toEqual(["--ink", "--paper", "--rule"]);
+  });
+
+  it("finds a token the dark theme forgot", () => {
+    const dark = colorTokens(':root[data-theme="dark"] {\n  --ink: #e4ebe8;\n  --paper: #18211f;\n}\n');
+    expect(tokenDrift(light, dark)).toEqual({ missing: ["--rule"], extra: [] });
+  });
+
+  it("finds a pair under the minimum", () => {
+    const dim = new Map([["--quiet", "#5b6764"], ["--paper", "#18211f"]]);
+    expect(weakPairs(dim, [["--quiet", "--paper"]], 4.5)).toEqual(["--quiet on --paper 2.80:1"]);
+  });
+
+  it("reports a missing token in a pair instead of passing", () => {
+    expect(weakPairs(new Map(), [["--ink", "--paper"]], 4.5)).toEqual(["--ink on --paper: missing"]);
   });
 });
 
