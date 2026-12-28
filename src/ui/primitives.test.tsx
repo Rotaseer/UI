@@ -169,6 +169,30 @@ describe("primitives", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("SideDrawer is a modal dialog that keeps Tab inside", () => {
+    render(<><button id="behind">Behind</button><SideDrawer focusKey="x" kind="Pod" title="api-1" footer={<button type="button">Confirm</button>} onClose={() => undefined}><a href="#/x">Link</a><div hidden><button type="button">Hidden</button></div></SideDrawer></>);
+    const dialog = container.querySelector<HTMLElement>("[role=dialog]")!;
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)!.textContent).toBe("api-1");
+    const tab = (shiftKey: boolean) => act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true })); });
+    // Shift+Tab from the heading, where focus starts, wraps to the last button instead of the page.
+    tab(true);
+    expect(document.activeElement!.textContent).toBe("Confirm");
+    tab(false);
+    expect(document.activeElement!.getAttribute("aria-label")).toBe("Close details");
+    container.querySelector<HTMLElement>("#behind")!.focus();
+    tab(false);
+    expect(document.activeElement!.getAttribute("aria-label")).toBe("Close details");
+  });
+
+  it("SideDrawer leaves Tab to the panel on top when two are open", () => {
+    render(<><SideDrawer focusKey="a" kind="Pod" title="under" onClose={() => undefined}><button type="button">Under</button></SideDrawer><SideDrawer focusKey="b" kind="Edit" title="over" onClose={() => undefined}><button type="button">Over</button></SideDrawer></>);
+    const [under, over] = [...container.querySelectorAll<HTMLElement>("[role=dialog]")];
+    expect(under.getAttribute("aria-labelledby")).not.toBe(over.getAttribute("aria-labelledby"));
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true })); });
+    expect(document.activeElement!.textContent).toBe("Over");
+  });
+
   it("SideDrawer keeps the footer outside the scrolling body", () => {
     render(<SideDrawer focusKey="x" kind="Sync" title="12 objects" footer={<button type="button">Confirm</button>} onClose={() => undefined}><p>rows</p></SideDrawer>);
     const aside = container.querySelector("aside")!;
