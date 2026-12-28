@@ -17,7 +17,7 @@
 
 .ui-panel .panel-sub + * { margin-top: var(--s-3); }
 
-.ui-table-wrap { background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; max-height: 70vh; overflow: auto; }
+.ui-table-wrap { position: relative; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; max-height: 70vh; overflow: auto; }
 .ui-table { border-collapse: separate; border-spacing: 0; }
 .ui-table th { position: sticky; top: 0; z-index: 1; padding: var(--s-2) var(--s-3); background: var(--mineral); border-bottom: 1px solid var(--rule); }
 .ui-table td { padding: var(--s-2) var(--s-3); vertical-align: middle; border-bottom: 1px solid var(--rule-soft); }

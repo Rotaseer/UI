@@ -75,7 +75,7 @@ a.mode-chip:hover { color: var(--ink); border-color: var(--graphite); }
 .ap-check { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); font-weight: 600; }
 .ap-count { padding: 0 var(--s-2); color: var(--graphite); font-size: var(--t-xs); background: var(--rule-soft); border-radius: 999px; }
 .ap-summary { color: var(--graphite); font-size: var(--t-sm); }
-.ap-scroll { max-height: 22rem; overflow: auto; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; }
+.ap-scroll { position: relative; max-height: 22rem; overflow: auto; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; }
 .ap-table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
 .ap-table th { position: sticky; top: 0; padding: var(--s-2) var(--s-3); color: var(--quiet); font-size: var(--t-xs); text-align: left; background: var(--mineral); border-bottom: 1px solid var(--rule); }
 .ap-table td { padding: var(--s-3); vertical-align: top; border-bottom: 1px solid var(--rule-soft); }
