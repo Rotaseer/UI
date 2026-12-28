@@ -1,6 +1,6 @@
 # Rotaseer UI
 
-The Rotaseer dashboard. It shows every secret from cloud stores and the cluster in one place, says for each credential whether it can be rotated now, lists the exact steps, and proves that each app picked up the new version.
+The Rotaseer dashboard. It shows every secret from cloud stores and the cluster in one place. For each credential it says whether you can rotate it now and which steps to run, then proves that each app picked up the new version.
 
 ## What it does
 

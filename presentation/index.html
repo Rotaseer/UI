@@ -229,11 +229,11 @@ h3 { font-size: 31px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
     <span>Rotaseer</span>
   </div>
   <h1 class="display" style="margin-top:96px">Rotate a secret. Prove every app has the new one.</h1>
-  <p class="lede">A secrets controller and dashboard for Kubernetes. It replaces External Secrets Operator.</p>
+  <p class="lede">A secrets controller and dashboard for Kubernetes. It replaces External Secrets Operator, or runs on top of it read only.</p>
 </section>
 
 <section class="slide" aria-label="The problem">
-  <h2 class="title">Today, rotating a secret is a guess.</h2>
+  <h2 class="title">What you check today when you rotate a secret.</h2>
   <div class="chain">
     <div class="link"><div class="dot done" aria-label="Known">&#10003;</div><p>The new value is in AWS</p><p class="tool">You did this yourself</p></div>
     <div class="link"><div class="dot" aria-label="Unknown">?</div><p>Did the sync run?</p><p class="tool">Controller logs</p></div>
@@ -245,7 +245,7 @@ h3 { font-size: 31px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
 </section>
 
 <section class="slide" aria-label="Why it matters">
-  <h2 class="title">So teams end up in one of two bad places.</h2>
+  <h2 class="title">This leaves teams with two problems.</h2>
   <div class="pair">
     <div class="outcome">
       <h3>The old value never dies</h3>
@@ -268,7 +268,7 @@ h3 { font-size: 31px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
 </section>
 
 <section class="slide" aria-label="How it works">
-  <h2 class="title">Three parts, one job each.</h2>
+  <h2 class="title">Rotaseer has three parts.</h2>
   <div class="arch">
     <svg viewBox="0 0 760 520" role="img" aria-labelledby="arch-t">
       <title id="arch-t">The controller reads values from the cloud provider and writes Kubernetes Secrets that workloads read. The server reads only Kubernetes objects and feeds the dashboard. The CLI writes new values to the provider.</title>
@@ -356,7 +356,7 @@ h3 { font-size: 31px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
 </section>
 
 <section class="slide" aria-label="Grades">
-  <h2 class="title">Grades come from evidence, not from hope.</h2>
+  <h2 class="title">Each grade comes from what the cluster shows.</h2>
   <div class="grades">
     <div><span class="grade A">A</span><p>The app restarted on the new value, and its own health check answered afterwards.</p></div>
     <div><span class="grade B">B</span><p>Every ready pod started after the sync, and the rollout finished.</p></div>
@@ -367,7 +367,7 @@ h3 { font-size: 31px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
 </section>
 
 <section class="slide" aria-label="Acting from the dashboard">
-  <h2 class="title">Change the cluster from the dashboard, without surprises.</h2>
+  <h2 class="title">Changes from the dashboard are checked before they apply.</h2>
   <ul class="points">
     <li><strong>It acts as you</strong><span>You sign in with SSO. Your own Kubernetes access decides what you may change.</span></li>
     <li><strong>It shows before it does</strong><span>Every change is a dry run first, with the exact diff. Nothing applies until you confirm.</span></li>
@@ -381,7 +381,7 @@ h3 { font-size: 31px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
   <h2 class="title">Built so the dashboard cannot leak a secret.</h2>
   <ul class="points">
     <li><strong>One reader of values</strong><span>Only the controller reads values, and it writes only the Secrets it owns.</span></li>
-    <li><strong>A server with no access to Secrets</strong><span>The API and dashboard cannot read a value, even if they wanted to.</span></li>
+    <li><strong>A server with no access to Secrets</strong><span>The server has no RBAC on Secrets, so the API and dashboard cannot read a value.</span></li>
     <li><strong>No values anywhere else</strong><span>No value or hash of a value goes into status, events, logs or the API.</span></li>
     <li><strong>Permissions checked on every change</strong><span>CI fails the Helm chart on any permission outside a short allow list.</span></li>
   </ul>
@@ -403,15 +403,16 @@ h3 { font-size: 31px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
     <div class="ok"><h3>Works and tested</h3><ul>
       <li>Controller, chart and RBAC checks</li>
       <li>End to end on kind with Vault: sync, rollout, grades, put, ESO import</li>
-      <li>Dashboard actions on a real cluster with SSO</li>
+      <li>Dashboard actions on k3d with Dex as SSO</li>
+      <li>Read only on top of ESO 3.0</li>
     </ul></div>
     <div class="wip"><h3>Not proven yet</h3><ul>
       <li>AWS, Azure and GCP providers, tested only against fakes</li>
       <li>Rotation history is kept in memory and lost on restart</li>
+      <li>The app check for grade A is not called yet, so live grades stop at B</li>
     </ul></div>
     <div class="next"><h3>Next</h3><ul>
       <li>First trial against real AWS Secrets Manager</li>
-      <li>First tagged release, v0.3.0</li>
       <li>One team moves one namespace off ESO</li>
     </ul></div>
   </div>
