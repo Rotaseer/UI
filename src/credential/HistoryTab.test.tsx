@@ -11,6 +11,9 @@ const credential = fixture.details["jywg7ybosv6rcfhh"];
 const rotation = fixture.story.find((item) => item.id === "sync")!.rotation as Rotation;
 const now = new Date("2026-11-02T10:05:00Z");
 
+const node = (globalThis as unknown as { process: { cwd(): string; getBuiltinModule(name: string): { readFileSync(path: string, encoding: string): string } } }).process;
+const read = (path: string) => node.getBuiltinModule("node:fs").readFileSync(`${node.cwd()}/src/${path}`, "utf8");
+
 describe("history", () => {
   let container: HTMLDivElement | undefined;
   let root: Root | undefined;
@@ -45,6 +48,17 @@ describe("history", () => {
   it("has an empty state when nothing happened", () => {
     render(null, { ...credential, bindings: credential.bindings.map((binding) => ({ ...binding, syncedAt: undefined, syncedVersion: undefined, previousVersion: undefined })) });
     expect(container!.querySelector(".empty")?.textContent).toContain("Nothing recorded yet");
+  });
+
+  it("keeps the console color on the hint inside the roll back command", () => {
+    const style = document.createElement("style");
+    style.textContent = ["actions/actions.css", "credential/credential.css"].map(read).join("\n");
+    document.head.append(style);
+    render(rotation);
+    const hint = container!.querySelector(".history-rollback .cli-why")!;
+    expect(getComputedStyle(hint).color).toBe("var(--console-muted)");
+    expect(getComputedStyle(container!.querySelector(".history-rollback > p")!).color).toBe("var(--graphite)");
+    style.remove();
   });
 
   it("says ESO has no versions", () => {
