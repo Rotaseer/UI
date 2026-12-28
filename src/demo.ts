@@ -1,4 +1,4 @@
-import type { Credential, CredentialSummary, Fixture, Rotation, SecretSummary } from "./types";
+import type { Credential, CredentialSummary, Fixture, Rotation, SecretSummary, StoryStep } from "./types";
 import rawFixture from "./demo/fixture.json";
 import { freshPodName } from "./demo/simulate";
 
@@ -73,4 +73,23 @@ export function withStoryPods(credential: Credential, rotation: Rotation | null)
       }),
     })),
   };
+}
+
+// The SyncedSecrets of a credential at a story step, with the versions the step's secrets report.
+export function withStoryBindings(credential: Credential, stepSecrets: SecretSummary[] | undefined): Credential {
+  if (!stepSecrets?.length) return credential;
+  return {
+    ...credential,
+    bindings: credential.bindings.map((binding) => {
+      const synced = stepSecrets.find((item) => item.namespace === binding.externalSecret.namespace && item.name === binding.externalSecret.name)?.syncedVersions[0];
+      if (!synced || synced.version === binding.syncedVersion) return binding;
+      return { ...binding, previousVersion: binding.syncedVersion, syncedVersion: synced.version, syncedAt: synced.syncedAt ?? binding.syncedAt };
+    }),
+  };
+}
+
+// One credential as it is at a story step. Every demo page reads it from here, so they agree.
+export function storyCredential(credential: Credential, step: StoryStep | undefined): Credential {
+  if (!step || step.credentialId !== credential.id) return credential;
+  return withStoryBindings(withStoryPods(credential, step.rotation), step.secrets);
 }

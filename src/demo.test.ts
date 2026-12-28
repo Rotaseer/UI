@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import rawFixture from "./demo/fixture.json";
-import { clampStep, loadFixture, shiftTimestamps, storyOffset, withStorySecrets } from "./demo";
+import { clampStep, loadFixture, shiftTimestamps, storyCredential, storyOffset, withStoryBindings, withStorySecrets } from "./demo";
+import { podFacts } from "./pages/overview/attention";
 import type { Fixture } from "./types";
 
 const raw = rawFixture as unknown as Fixture;
@@ -61,5 +62,32 @@ describe("story secrets", () => {
     expect(held).toEqual(["7f3c9a2e", "7f3c9a2e"]);
     expect(withStorySecrets(raw.secrets, undefined)).toBe(raw.secrets);
     expect(raw.story.every((item) => item.secrets?.length === 2)).toBe(true);
+  });
+});
+
+describe("story credential", () => {
+  const fixture = rawFixture as unknown as Fixture;
+  const orders = fixture.details[fixture.story[0].credentialId];
+  const versions = (step: number) => storyCredential(orders, fixture.story[step]).bindings.map((binding) => binding.syncedVersion?.slice(0, 8));
+
+  it("moves the SyncedSecrets to the versions of the step", () => {
+    expect(versions(0)).toEqual(["2c81e5f0", "2c81e5f0"]);
+    expect(versions(2)).toEqual(["7f3c9a2e", "7f3c9a2e"]);
+    expect(versions(4)).toEqual(["7f3c9a2e", "7f3c9a2e"]);
+    expect(storyCredential(orders, fixture.story[4]).bindings[0].previousVersion?.slice(0, 8)).toBe("2c81e5f0");
+  });
+
+  it("gives the Overview the same pods on an old value as the credential page", () => {
+    // At step 3 the new value is synced and two consumers still run the old one.
+    expect(podFacts(storyCredential(orders, fixture.story[2])).old).toBe(2);
+    expect(podFacts(orders).old).toBe(0);
+  });
+
+  it("leaves other credentials and steps without secrets alone", () => {
+    const other = Object.values(fixture.details).find((item) => item.id !== orders.id)!;
+    expect(storyCredential(other, fixture.story[2])).toBe(other);
+    expect(storyCredential(orders, undefined)).toBe(orders);
+    expect(withStoryBindings(orders, undefined)).toBe(orders);
+    expect(withStoryBindings(orders, [])).toBe(orders);
   });
 });

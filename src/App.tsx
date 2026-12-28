@@ -8,7 +8,7 @@ import { CliPage } from "./CliPage";
 import { CredentialList } from "./CredentialList";
 import { CredentialPage } from "./CredentialPage";
 import { nowMs, setClock } from "./clock";
-import { clampStep, loadFixture, withStoryPods, withStorySecrets, withStoryState } from "./demo";
+import { clampStep, loadFixture, storyCredential, withStorySecrets, withStoryState } from "./demo";
 import { DemoActionProvider } from "./demo/DemoActions";
 import rawFixture from "./demo/fixture.json";
 import { bindingsOfSecret, findSource, readyBucket } from "./inventory";
@@ -225,15 +225,19 @@ function Shell() {
   const history = useMemo(() => (fixture ? allHistory.filter((operation) => Date.parse(operation.startedAt) <= clock) : allHistory), [fixture, allHistory, clock]);
   const wantsDetails = !fixture && (route.page === "overview" || route.page === "credentials");
   const liveDetails = useCredentialDetails(inventory.data?.credentials, wantsDetails, inventory.at);
+  const story = fixture?.story[step];
+  // Every demo page reads a credential as it is at the current step, with the simulated actions on top.
   const demoDetails = useMemo(
-    () => (fixture ? Object.fromEntries(Object.entries(fixture.details).map(([id, credential]) => [id, history.length ? applyOperations(credential, history, clock) : credential])) : undefined),
-    [fixture, history, clock],
+    () => (fixture ? Object.fromEntries(Object.entries(fixture.details).map(([id, credential]) => {
+      const rotation = story?.credentialId === id ? story.rotation : null;
+      return [id, applyOperations(storyCredential(credential, story), history, clock, rotation)];
+    })) : undefined),
+    [fixture, story, history, clock],
   );
   const details: Record<string, Credential> | undefined = fixture ? demoDetails : liveDetails.details;
   // Pod counts are only shown once every detail is in, so a tile never counts half the pods.
   const facts = useMemo(() => (fixture || liveDetails.complete ? podFactsById(details ?? {}) : undefined), [fixture, liveDetails.complete, details]);
 
-  const story = fixture?.story[step];
   const now = fixture ? new Date(clock) : new Date();
   // The demo looks at its cluster all the time, so it observed it now.
   const currentSettings = fixture ? { ...fixture.settings, observedAt: new Date(clock).toISOString() } : settings.data;
@@ -269,7 +273,7 @@ function Shell() {
       let shown: SecretDetailData | undefined;
       if (fixture && data) {
         const secret = data.secrets.find((item) => item.namespace === route.namespace && item.name === route.name);
-        if (secret) shown = { secret, sources: data.sources, credentials: data.credentials, found: bindingsOfSecret(Object.values(fixture.details), secret) };
+        if (secret) shown = { secret, sources: data.sources, credentials: data.credentials, found: bindingsOfSecret(Object.values(demoDetails!), secret) };
       } else shown = secretDetail.data;
       content = shown
         ? <SecretDetail {...shown} now={now} />
@@ -283,7 +287,7 @@ function Shell() {
       break;
     case "credential": {
       const rotation = fixture ? (story && story.credentialId === route.id ? story.rotation : null) : detail.data?.rotation ?? null;
-      const credential = fixture ? fixture.details[route.id] && applyOperations(withStoryPods(fixture.details[route.id], rotation), history, clock, rotation) : detail.data?.credential;
+      const credential = fixture ? demoDetails![route.id] : detail.data?.credential;
       content = credential
         ? <CredentialPage credential={credential} rotation={rotation} settings={currentSettings} demo={DEMO_MODE} now={now} />
         : fixture || (detail.error && NOT_IN_SNAPSHOT.test(detail.error))
