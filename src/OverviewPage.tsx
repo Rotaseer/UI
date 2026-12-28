@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ActionButton } from "./actions";
 import { ObjectMenu } from "./actions/ObjectMenu";
 import { VERDICTS, formatTime, verdictLabel, verdictTone } from "./format";
@@ -10,6 +10,9 @@ import { AttentionTiles } from "./pages/overview/AttentionTiles";
 import { attentionRows, attentionTiles, type AttentionRow, type PodFacts } from "./pages/overview/attention";
 import { credentialHref, secretHref, secretsHref, sourceHref } from "./route";
 import type { Credential, CredentialSummary, SecretSummary, Settings, SourceSummary } from "./types";
+
+// The Overview lists this many rows at first, the button shows the rest.
+const ATTENTION_ROWS = 12;
 import { PageHead, plural } from "./ui";
 import "./pages/overview/overview.css";
 
@@ -61,6 +64,8 @@ export function OverviewPage({ sources, secrets, credentials, settings, now, det
   const input = useMemo(() => ({ credentials, secrets, sources, facts }), [credentials, secrets, sources, facts]);
   const tiles = useMemo(() => attentionTiles(input), [input]);
   const rows = useMemo(() => attentionRows(input).map((row) => ({ ...row, summaryRef: row.credentialId ? credentials.find((item) => item.id === row.credentialId) : undefined })), [input, credentials]);
+  const [allRows, setAllRows] = useState(false);
+  const shownRows = allRows ? rows : rows.slice(0, ATTENTION_ROWS);
   const panel = useActionPanel();
   const { sync } = overview;
   const share = (count: number) => (sync.total ? `${(count / sync.total) * 100}%` : "0");
@@ -89,7 +94,7 @@ export function OverviewPage({ sources, secrets, credentials, settings, now, det
               </div>
             ) : (
               <ul className="attn-list">
-                {rows.map((row) => (
+                {shownRows.map((row) => (
                   <li key={row.key} className={`attn-row attn-${row.tone}`}>
                     <span className="attn-status"><StatusIcon tone={row.tone} />{row.status}</span>
                     <div className="attn-main">
@@ -100,6 +105,13 @@ export function OverviewPage({ sources, secrets, credentials, settings, now, det
                   </li>
                 ))}
               </ul>
+            )}
+            {rows.length > ATTENTION_ROWS && (
+              <footer className="attn-more">
+                <button type="button" className="button small" aria-expanded={allRows} onClick={() => setAllRows((value) => !value)}>
+                  {allRows ? `Show the first ${ATTENTION_ROWS}` : `Show all ${rows.length}`}
+                </button>
+              </footer>
             )}
           </section>
 

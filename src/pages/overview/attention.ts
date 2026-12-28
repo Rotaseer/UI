@@ -114,7 +114,8 @@ export interface AttentionRow {
 
 const TONE_RANK = { failed: 0, pending: 1 } as const;
 
-export function attentionRows({ credentials, secrets, sources, facts }: AttentionInput, limit = 12): AttentionRow[] {
+// Every row that needs attention, failed first. The page decides how many to show at once.
+export function attentionRows({ credentials, secrets, sources, facts }: AttentionInput): AttentionRow[] {
   const rows: AttentionRow[] = [];
   for (const source of sources) {
     if (source.ready === "True") continue;
@@ -154,5 +155,5 @@ export function attentionRows({ credentials, secrets, sources, facts }: Attentio
     else continue;
     rows.push({ key: `credential:${item.id}`, kind: "credential", tone, status, title: labels[item.id] ?? item.displayName, why, href: credentialHref(item.id), credentialId: item.id });
   }
-  return rows.sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]).slice(0, limit);
+  return rows.sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]);
 }

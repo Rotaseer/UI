@@ -67,3 +67,4 @@
   .attn-row { grid-template-columns: minmax(0, 1fr) auto; }
   .attn-row .attn-status { grid-column: 1 / -1; }
 }
+.attn-more { padding: var(--s-3) var(--s-4); border-top: 1px solid var(--rule-soft); }

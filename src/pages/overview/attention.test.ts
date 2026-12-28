@@ -83,7 +83,8 @@ describe("attentionRows", () => {
     }
   });
 
-  it("respects the limit", () => {
-    expect(attentionRows(input, 2)).toHaveLength(2);
+  it("returns every row, past the twelve the Overview shows at first", () => {
+    const failing = Array.from({ length: 16 }, (_, index) => ({ ...input.secrets[0], name: `load-${index}`, ready: "False", reason: "SyncFailed" }));
+    expect(attentionRows({ ...input, secrets: failing }).length).toBeGreaterThanOrEqual(16);
   });
 });
